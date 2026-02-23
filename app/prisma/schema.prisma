@@ -1,0 +1,111 @@
+// This is your Prisma schema file
+// Datasource: SQLite for development — switch to PostgreSQL for production
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// AUTH
+// ============================================================
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  password      String
+  businesses    Business[]
+  sessions      Session[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+// ============================================================
+// BUSINESS STRUCTURE
+// ============================================================
+model Business {
+  id        String   @id @default(cuid())
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name      String
+  type      String   // "Laundry", "Restoran", "Retail", dll
+  logo      String?  // URL/path logo
+  isActive  Boolean  @default(true)
+  branches  Branch[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Branch {
+  id             String         @id @default(cuid())
+  businessId     String
+  business       Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name           String
+  address        String?
+  apiKey         String         @unique @default(cuid())
+  isActive       Boolean        @default(true)
+  accounts       Account[]
+  journalEntries JournalEntry[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+// ============================================================
+// CHART OF ACCOUNTS
+// ============================================================
+model Account {
+  id            String        @id @default(cuid())
+  branchId      String
+  branch        Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  code          String        // "111", "113", "411"
+  name          String        // "Kas", "Piutang Usaha"
+  type          String        // ASET | LIABILITAS | EKUITAS | PENDAPATAN | BEBAN | KONTRA_ASET
+  normalBalance String        // DEBIT | KREDIT
+  isActive      Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@unique([branchId, code])
+}
+
+// ============================================================
+// JOURNAL
+// ============================================================
+model JournalEntry {
+  id          String        @id @default(cuid())
+  branchId    String
+  branch      Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  date        DateTime
+  referenceNo String        // "JV-01", "AJ-01", "CE-01"
+  entryType   String        // UMUM | PENYESUAIAN | PENUTUP
+  description String?
+  lines       JournalLine[]
+  syncedAt    DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([branchId, referenceNo, date])
+}
+
+model JournalLine {
+  id          String       @id @default(cuid())
+  entryId     String
+  entry       JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountCode String       // ref ke Account.code
+  accountName String
+  ref         String?      // kode akun (untuk kolom Ref)
+  debit       Float        @default(0)
+  credit      Float        @default(0)
+}
