@@ -44,11 +44,11 @@ async function getOwnerStats(userId: string) {
             const thisMonthLines = branch.journalEntries
                 .filter((e) => new Date(e.date) >= startOfMonth)
                 .filter((e) => e.entryType === "UMUM" || e.entryType === "PENYESUAIAN")
-                .flatMap((e) => e.lines.map((l) => ({ ...l, entry: e })));
+                .flatMap((e) => e.lines.map((l) => ({ ...l, debit: Number(l.debit), credit: Number(l.credit), entry: e })));
 
             const allLines = branch.journalEntries
                 .filter((e) => e.entryType === "UMUM" || e.entryType === "PENYESUAIAN")
-                .flatMap((e) => e.lines.map((l) => ({ ...l, entry: e })));
+                .flatMap((e) => e.lines.map((l) => ({ ...l, debit: Number(l.debit), credit: Number(l.credit), entry: e })));
 
             const balances = aggregateAccountBalances(allLines, branch.accounts);
             const monthBalances = aggregateAccountBalances(thisMonthLines, branch.accounts);

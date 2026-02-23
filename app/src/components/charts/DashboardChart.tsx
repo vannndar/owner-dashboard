@@ -37,7 +37,8 @@ export function DashboardChart({ revenue, expense, netIncome }: Props) {
                     <YAxis tick={{ fill: "#64748b", fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={formatShort} />
                     <Tooltip
                         contentStyle={{ backgroundColor: "#0f172a", border: "1px solid #1e293b", borderRadius: "8px", color: "#fff" }}
-                        formatter={(val: number) => [`Rp ${new Intl.NumberFormat("id-ID").format(val)}`, ""]}
+                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                        formatter={(val: any) => [`Rp ${new Intl.NumberFormat("id-ID").format(Number(val))}`, ""]}
                     />
                     <Legend wrapperStyle={{ fontSize: "12px", color: "#94a3b8" }} />
                     <Bar dataKey="Pendapatan" fill="#6366f1" radius={[4, 4, 0, 0]} />

@@ -1,12 +1,12 @@
 // This is your Prisma schema file
-// Datasource: SQLite for development — switch to PostgreSQL for production
+// Datasource: PostgreSQL (Supabase)
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -106,6 +106,6 @@ model JournalLine {
   accountCode String       // ref ke Account.code
   accountName String
   ref         String?      // kode akun (untuk kolom Ref)
-  debit       Float        @default(0)
-  credit      Float        @default(0)
+  debit       Decimal      @default(0)
+  credit      Decimal      @default(0)
 }

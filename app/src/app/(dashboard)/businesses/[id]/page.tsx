@@ -40,7 +40,7 @@ export default async function BusinessDetailPage({ params }: { params: Promise<{
     const branchStats = business.branches.map((branch) => {
         const thisMonthLines = branch.journalEntries
             .filter((e) => new Date(e.date) >= startOfMonth && (e.entryType === "UMUM" || e.entryType === "PENYESUAIAN"))
-            .flatMap((e) => e.lines.map((l) => ({ ...l, entry: e })));
+            .flatMap((e) => e.lines.map((l) => ({ ...l, debit: Number(l.debit), credit: Number(l.credit), entry: e })));
 
         const balances = aggregateAccountBalances(thisMonthLines, branch.accounts);
         const stmt = calculateIncomeStatement(balances);

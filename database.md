@@ -1,8 +1,8 @@
 # Dokumentasi Database & Aturan Pengembangan
 
-Dokumen ini mencatat seluruh entitas tabel, fungsi (jika ada), serta panduan pengembangan database menggunakan Prisma ORM dan SQLite, dengan pertimbangan kesiapan migrasi ke Supabase (PostgreSQL) di masa depan.
+Dokumen ini mencatat seluruh entitas tabel, fungsi (jika ada), serta panduan pengembangan database menggunakan Prisma ORM dan PostgreSQL (Supabase-ready).
 
-***Status Saat Ini:** Menggunakan Prisma ORM dengan SQLite (Development).*
+***Status Saat Ini:** Menggunakan Prisma ORM dengan PostgreSQL (Production-ready, Supabase-compatible).*
 
 ---
 
@@ -87,8 +87,8 @@ erDiagram
         String accountCode
         String accountName
         String ref
-        Float debit
-        Float credit
+        Decimal debit
+        Decimal credit
     }
 ```
 
@@ -143,8 +143,9 @@ Karena saat ini memakai SQLite + Prisma, logika "Function" atau "Trigger" komple
 Berdasarkan `database-rule.md`, berikut adalah pedoman baku yang harus selalu diikuti:
 
 1. **Selalu Update Dokumentasi:** Setiap melakukan `prisma migrate dev` (penambahan tabel, pengubahan tipe data, penambahan field), dokumen `database.md` ini **WAJIB DIPERBARUI**.
-2. **PostgreSQL / Supabase Mindset:** Meskipun menggunakan SQLite saat *development*, hindari fitur yang hanya spesifik ke SQLite. Rancang tabel agar 100% kompatibel dengan PostgreSQL:
-   - *Tipe Data Enums:* SQLite tidak punya *Native Enums*. Oleh karena itu, di Prisma saat ini `type` dan `normalBalance` masih berupa `String`. Saat pindah ke Supabase (PostgreSQL), tipe ini siap diubah menjadi *Enum Database* sebenarnya.
+2. **PostgreSQL / Supabase Mindset:** Database sudah menggunakan PostgreSQL. Rancang tabel agar 100% kompatibel dengan Supabase:
+   - *Tipe Data Enums:* Saat ini `type` dan `normalBalance` masih berupa `String`. Ke depannya bisa diubah menjadi *Enum Database* sebenarnya di Supabase.
    - *UUID vs CUID:* Prisma saat ini memakai `@default(cuid())`. Supabase (PostgreSQL) sangat optimal dengan tipe `UUID v4`. Perlu diperhatikan migrasi *Primary Key* nantinya jika diperlukan (mengubah anotasi menjadi `@default(uuid())`).
    - *Row Level Security (RLS):* Siapkan mental arsitektur data bahwa setiap *query* tabel akuntansi (seperti akun dan jurnal) wajib terikat ke `branchId` dan `userId`. Ketika tabel dipindahkan ke Supabase, kebijakan RLS akan diterapkan untuk mengamankan data pengguna satu sama lain secara *Database-Level*. Batasi *over-fetching* di *layer* Prisma saat ini sebagai simulasi RLS.
    - *Trigger & Computed Column:* Logika perhitungan *Balance* (Saldo) saat ini ada di aplikasi. Di Supabase nanti, ini bisa dioptimalkan menggunakan *PostgreSQL View* atau *Stored Procedure*. Selalu catat logika kompleks (seperti kalkulasi mutasi buku besar) agar gampang dipindahkan menjadi *SQL Function* saat *deployment* Supabase.
+   - *Decimal vs Float:* Field moneter (`debit`, `credit`) menggunakan tipe `Decimal` untuk presisi akuntansi. Di layer aplikasi, konversi ke `Number()` dilakukan di boundary data-fetching.

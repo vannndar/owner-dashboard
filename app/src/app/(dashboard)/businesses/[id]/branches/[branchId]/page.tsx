@@ -42,6 +42,8 @@ export default async function BranchPage({
     const allLines = branch.journalEntries.flatMap((e) =>
         e.lines.map((l) => ({
             ...l,
+            debit: Number(l.debit),
+            credit: Number(l.credit),
             entry: {
                 date: e.date,
                 referenceNo: e.referenceNo,
@@ -62,8 +64,8 @@ export default async function BranchPage({
             accountCode: l.accountCode,
             accountName: l.accountName,
             ref: l.ref,
-            debit: l.debit,
-            credit: l.credit,
+            debit: Number(l.debit),
+            credit: Number(l.credit),
         })),
     }));
 
