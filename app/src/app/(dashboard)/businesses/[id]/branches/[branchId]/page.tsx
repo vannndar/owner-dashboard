@@ -9,6 +9,19 @@ import { BranchInsightCards } from "@/components/accounting/BranchInsightCards";
 import { aggregateAccountBalances, calculateIncomeStatement, calculateTrialBalance, calculateBalanceSheet } from "@/lib/accounting/reports";
 import { calculateLedger } from "@/lib/accounting/ledger";
 
+/** Convert a Date to YYYY-MM-DD via UTC ISO string (Prisma DateTime at UTC midnight) */
+function toDateOnly(d: Date): string {
+    return d.toISOString().slice(0, 10);
+}
+
+/** Format date for display using UTC to avoid timezone shift */
+function formatDateID(d: Date): string {
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const yy = String(d.getUTCFullYear()).slice(2);
+    return `${dd}/${mm}/${yy}`;
+}
+
 export const dynamic = "force-dynamic";
 
 export default async function BranchPage({
@@ -54,7 +67,8 @@ export default async function BranchPage({
     // Jurnal Umum (semua entries formatted)
     const journalEntries = branch.journalEntries.map((e) => ({
         id: e.id,
-        date: new Date(e.date).toLocaleDateString("id-ID", { day: "2-digit", month: "2-digit", year: "2-digit" }),
+        rawDate: toDateOnly(new Date(e.date)),
+        date: formatDateID(new Date(e.date)),
         referenceNo: e.referenceNo,
         entryType: e.entryType,
         description: e.description,

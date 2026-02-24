@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { formatIDR } from "@/lib/accounting/ledger";
 import { useDynamicPagination } from "./useDynamicPagination";
+import { DateFilter, type DateFilterState } from "./DateFilter";
 
 interface JournalLine {
     accountCode: string;
@@ -17,12 +18,16 @@ interface JournalLine {
 
 interface JournalEntry {
     id: string;
+    rawDate: string;
     date: string;
     referenceNo: string;
     entryType: string;
     description: string | null;
     lines: JournalLine[];
 }
+
+type SortField = "date" | "referenceNo";
+type SortDir = "asc" | "desc";
 
 const ENTRY_TYPE_LABELS: Record<string, string> = {
     UMUM: "Umum",
@@ -50,14 +55,45 @@ function FilterPill({ label, active, onClick }: { label: string; active: boolean
     );
 }
 
-export function JournalTable({ entries, branchName }: { entries: JournalEntry[]; branchName: string }) {
+export function JournalTable({ entries, branchName, dateFilter, onDateFilterChange }: {
+    entries: JournalEntry[];
+    branchName: string;
+    dateFilter: DateFilterState;
+    onDateFilterChange: (state: DateFilterState) => void;
+}) {
     const [filter, setFilter] = useState<string>("SEMUA");
+    const [sortBy, setSortBy] = useState<SortField>("date");
+    const [sortDir, setSortDir] = useState<SortDir>("asc");
 
     const filters = ["SEMUA", "UMUM", "PENYESUAIAN", "PENUTUP"];
     const filtered = filter === "SEMUA" ? entries : entries.filter((e) => e.entryType === filter);
 
+    // Sort entries
+    const sorted = useMemo(() => {
+        const arr = [...filtered];
+        arr.sort((a, b) => {
+            let cmp = 0;
+            if (sortBy === "date") {
+                cmp = new Date(a.rawDate).getTime() - new Date(b.rawDate).getTime();
+            } else {
+                cmp = a.referenceNo.localeCompare(b.referenceNo, undefined, { numeric: true });
+            }
+            return sortDir === "desc" ? -cmp : cmp;
+        });
+        return arr;
+    }, [filtered, sortBy, sortDir]);
+
+    const toggleSort = (field: SortField) => {
+        if (sortBy === field) {
+            setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+        } else {
+            setSortBy(field);
+            setSortDir("asc");
+        }
+    };
+
     // Flatten entries into individual rows for precise row-level pagination
-    const flatRows = filtered.flatMap((entry, ei) =>
+    const flatRows = sorted.flatMap((entry, ei) =>
         entry.lines.map((line, li) => ({ entry, line, ei, li }))
     );
 
@@ -90,6 +126,9 @@ export function JournalTable({ entries, branchName }: { entries: JournalEntry[];
                         ))}
                     </div>
                 </div>
+                <div className="mt-2">
+                    <DateFilter value={dateFilter} onChange={onDateFilterChange} />
+                </div>
             </CardHeader>
             <CardContent className="p-0 flex-1 min-h-0 flex flex-col pt-0">
                 {filtered.length === 0 ? (
@@ -100,8 +139,32 @@ export function JournalTable({ entries, branchName }: { entries: JournalEntry[];
                             <table className="w-full text-sm min-w-[600px]">
                                 <thead>
                                     <tr className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80">
-                                        <th className="text-left px-4 h-10 w-24 text-xs font-semibold text-slate-600 dark:text-slate-500 uppercase tracking-wider">Tanggal</th>
-                                        <th className="text-left px-4 h-10 w-40 text-xs font-semibold text-slate-600 dark:text-slate-500 uppercase tracking-wider">No Bukti</th>
+                                        <th
+                                            onClick={() => toggleSort("date")}
+                                            className="text-left px-4 h-10 w-24 text-xs font-semibold text-slate-600 dark:text-slate-500 uppercase tracking-wider cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors select-none"
+                                        >
+                                            <span className="flex items-center gap-1">
+                                                Tanggal
+                                                {sortBy === "date" ? (
+                                                    sortDir === "asc" ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />
+                                                ) : (
+                                                    <ArrowUpDown className="w-3 h-3 opacity-30" />
+                                                )}
+                                            </span>
+                                        </th>
+                                        <th
+                                            onClick={() => toggleSort("referenceNo")}
+                                            className="text-left px-4 h-10 w-40 text-xs font-semibold text-slate-600 dark:text-slate-500 uppercase tracking-wider cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors select-none"
+                                        >
+                                            <span className="flex items-center gap-1">
+                                                No Bukti
+                                                {sortBy === "referenceNo" ? (
+                                                    sortDir === "asc" ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />
+                                                ) : (
+                                                    <ArrowUpDown className="w-3 h-3 opacity-30" />
+                                                )}
+                                            </span>
+                                        </th>
                                         <th className="text-left px-4 h-10 text-xs font-semibold text-slate-600 dark:text-slate-500 uppercase tracking-wider">Nama Akun</th>
                                         <th className="text-center px-4 h-10 w-20 text-xs font-semibold text-slate-600 dark:text-slate-500 uppercase tracking-wider">Ref</th>
                                         <th className="text-right px-4 h-10 w-32 text-xs font-semibold text-slate-600 dark:text-slate-500 uppercase tracking-wider">Debit</th>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { JournalTable } from "./JournalTable";
 import { LedgerView } from "./LedgerView";
@@ -8,6 +8,7 @@ import { TrialBalanceTable } from "./TrialBalanceTable";
 import { IncomeStatementView } from "./IncomeStatementView";
 import { BalanceSheetView } from "./BalanceSheetView";
 import { ChartOfAccountsTable } from "./ChartOfAccountsTable";
+import { DateFilter, type DateFilterState } from "./DateFilter";
 import type { TrialBalanceLine, IncomeStatementData, BalanceSheetData } from "@/lib/accounting/reports";
 import type { LedgerLine } from "@/lib/accounting/ledger";
 
@@ -21,6 +22,7 @@ interface JournalLine {
 
 interface JournalEntry {
     id: string;
+    rawDate: string;
     date: string;
     referenceNo: string;
     entryType: string;
@@ -55,6 +57,27 @@ interface Props {
     accounts: Account[];
 }
 
+function filterByDate<T extends { rawDate?: string }>(
+    items: T[],
+    dateFilter: DateFilterState
+): T[] {
+    if (dateFilter.mode === "all") return items;
+
+    const { from, to } = dateFilter;
+    if (!from) return items;
+
+    return items.filter((item) => {
+        const raw = item.rawDate;
+        if (!raw) return true;
+        // Compare date-only (YYYY-MM-DD) to avoid timezone issues
+        const dateOnly = raw.slice(0, 10); // "2026-01-15T..." → "2026-01-15"
+        if (to) {
+            return dateOnly >= from && dateOnly <= to;
+        }
+        return dateOnly === from;
+    });
+}
+
 export function BranchAccountingTabs({
     branchName,
     businessName,
@@ -67,6 +90,35 @@ export function BranchAccountingTabs({
     accounts,
 }: Props) {
     const [activeTab, setActiveTab] = useState("journal");
+    const [dateFilter, setDateFilter] = useState<DateFilterState>({ mode: "all" });
+
+    // Apply date filter to journal entries
+    const filteredJournal = useMemo(
+        () => filterByDate(journalEntries, dateFilter),
+        [journalEntries, dateFilter]
+    );
+
+    // Apply date filter to ledger lines (rawDate is available on LedgerLine)
+    const filteredLedger = useMemo(() => {
+        if (dateFilter.mode === "all") return ledgerByAccount;
+
+        const result: Record<string, LedgerAccount> = {};
+        for (const [code, account] of Object.entries(ledgerByAccount)) {
+            const filteredLines = filterByDate(account.lines, dateFilter);
+            if (filteredLines.length > 0) {
+                // Recalculate running balance for filtered lines
+                let balance = 0;
+                const rebalancedLines = filteredLines.map((line) => {
+                    balance += line.debit - line.credit;
+                    return { ...line, balance };
+                });
+                result[code] = { ...account, lines: rebalancedLines };
+            } else {
+                result[code] = { ...account, lines: [] };
+            }
+        }
+        return result;
+    }, [ledgerByAccount, dateFilter]);
 
     return (
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 min-h-0 flex flex-col">
@@ -90,11 +142,11 @@ export function BranchAccountingTabs({
             </TabsList>
 
             <TabsContent value="journal" className="mt-2 flex-1 min-h-0 overflow-auto">
-                <JournalTable entries={journalEntries} branchName={branchName} />
+                <JournalTable entries={filteredJournal} branchName={branchName} dateFilter={dateFilter} onDateFilterChange={setDateFilter} />
             </TabsContent>
 
             <TabsContent value="ledger" className="mt-2 flex-1 min-h-0 overflow-auto">
-                <LedgerView accounts={accounts} ledgerByAccount={ledgerByAccount} branchName={branchName} />
+                <LedgerView accounts={accounts} ledgerByAccount={filteredLedger} branchName={branchName} />
             </TabsContent>
 
             <TabsContent value="trial-balance" className="mt-2 flex-1 min-h-0 overflow-auto">
@@ -119,4 +171,3 @@ export function BranchAccountingTabs({
         </Tabs>
     );
 }
-

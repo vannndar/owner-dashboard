@@ -2,6 +2,7 @@
 // Format: running balance per akun
 
 export interface LedgerLine {
+    rawDate: string;
     date: string;
     referenceNo: string;
     description: string;
@@ -58,11 +59,14 @@ export function calculateLedger(
         }
 
         return {
-            date: new Date(line.entry.date).toLocaleDateString("id-ID", {
-                day: "2-digit",
-                month: "2-digit",
-                year: "2-digit",
-            }),
+            rawDate: new Date(line.entry.date).toISOString().slice(0, 10),
+            date: (() => {
+                const d = new Date(line.entry.date);
+                const dd = String(d.getUTCDate()).padStart(2, '0');
+                const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+                const yy = String(d.getUTCFullYear()).slice(2);
+                return `${dd}/${mm}/${yy}`;
+            })(),
             referenceNo: line.entry.referenceNo,
             description: line.entry.description ?? "",
             debit: line.debit,
