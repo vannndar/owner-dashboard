@@ -24,7 +24,7 @@ async function main() {
     }
 
     const endDate = new Date("2026-02-23");
-    let currentDate = new Date("2026-02-01");
+    const currentDate = new Date("2026-02-01");
 
     let jvCounter = 11; // Melanjutkan dari JV-10 di seed.ts
 

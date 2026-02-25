@@ -3,70 +3,78 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { BarChart3, Building2, Settings, LogOut, LayoutDashboard } from "lucide-react";
+import {
+  BarChart3,
+  Building2,
+  Settings,
+  LogOut,
+  LayoutDashboard,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const navItems = [
-    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/businesses", label: "Bisnis", icon: Building2 },
-    { href: "/settings", label: "Pengaturan", icon: Settings },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/businesses", label: "Bisnis", icon: Building2 },
+  { href: "/settings", label: "Pengaturan", icon: Settings },
 ];
 
 interface MobileNavProps {
-    user: { name?: string | null; email?: string | null };
-    bottom?: boolean;
+  user: { name?: string | null; email?: string | null };
+  bottom?: boolean;
 }
 
 export function MobileNav({ user, bottom }: MobileNavProps) {
-    const pathname = usePathname();
+  const pathname = usePathname();
 
-    if (bottom) {
-        return (
-            <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-t border-slate-200 dark:border-slate-800 z-30">
-                <div className="flex items-center justify-around px-2 py-2">
-                    {navItems.map(({ href, label, icon: Icon }) => {
-                        const active = pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
-                        return (
-                            <Link
-                                key={href}
-                                href={href}
-                                className={cn(
-                                    "flex flex-col items-center gap-1 px-4 py-1.5 rounded-lg transition-all",
-                                    active ? "text-indigo-600 dark:text-indigo-400" : "text-slate-500"
-                                )}
-                            >
-                                <Icon className="w-5 h-5" />
-                                <span className="text-[10px] font-medium">{label}</span>
-                            </Link>
-                        );
-                    })}
-                </div>
-            </nav>
-        );
-    }
-
-    // Top bar for mobile
+  if (bottom) {
     return (
-        <header className="lg:hidden flex items-center justify-between px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-20">
-            <div className="flex items-center gap-2">
-                <div className="w-7 h-7 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center">
-                    <BarChart3 className="w-4 h-4 text-white" />
-                </div>
-                <span className="font-bold text-slate-900 dark:text-white text-sm">Owner Dashboard</span>
-            </div>
-            <div className="flex items-center gap-2">
-                <ThemeToggle />
-                <div className="w-7 h-7 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-xs font-bold text-white">
-                    {user?.name?.charAt(0).toUpperCase() ?? "O"}
-                </div>
-                <button
-                    onClick={() => signOut({ callbackUrl: "/login" })}
-                    className="text-slate-600 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-colors p-1"
-                >
-                    <LogOut className="w-4 h-4" />
-                </button>
-            </div>
-        </header>
+      <nav className="surface-1 fixed inset-x-2 bottom-2 z-30 rounded-2xl border border-[var(--border)] lg:hidden">
+        <div className="grid grid-cols-3 gap-1 p-1.5">
+          {navItems.map(({ href, label, icon: Icon }) => {
+            const active = pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
+            return (
+              <Link
+                key={href}
+                href={href}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[10px] font-medium transition-colors",
+                  active
+                    ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                    : "text-[var(--text-muted)] hover:bg-[var(--bg-elev-2)] hover:text-[var(--text-strong)]"
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
     );
+  }
+
+  return (
+    <header className="surface-1 sticky top-2 z-20 mx-2 mt-2 flex items-center justify-between rounded-2xl border border-[var(--border)] px-3 py-2 lg:hidden">
+      <div className="flex items-center gap-2">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--brand)] text-white">
+          <BarChart3 className="h-4 w-4" />
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-[var(--text-strong)]">Laundry Ledger</p>
+          <p className="text-[10px] text-[var(--text-muted)]">{user?.name ?? "Owner"}</p>
+        </div>
+      </div>
+      <div className="flex items-center gap-1">
+        <ThemeToggle />
+        <button
+          onClick={() => signOut({ callbackUrl: "/login" })}
+          className="rounded-lg p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[color:oklch(from_var(--danger)_l_c_h_/0.1)] hover:text-[var(--danger)]"
+          aria-label="Keluar"
+        >
+          <LogOut className="h-4 w-4" />
+        </button>
+      </div>
+    </header>
+  );
 }

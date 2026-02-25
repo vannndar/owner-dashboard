@@ -1,16 +1,18 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { JournalTable } from "./JournalTable";
 import { LedgerView } from "./LedgerView";
 import { TrialBalanceTable } from "./TrialBalanceTable";
 import { IncomeStatementView } from "./IncomeStatementView";
 import { BalanceSheetView } from "./BalanceSheetView";
 import { ChartOfAccountsTable } from "./ChartOfAccountsTable";
-import { DateFilter, type DateFilterState } from "./DateFilter";
+import type { DateFilterState } from "./DateFilter";
 import type { TrialBalanceLine, IncomeStatementData, BalanceSheetData } from "@/lib/accounting/reports";
 import type { LedgerLine } from "@/lib/accounting/ledger";
+import { SegmentTabs } from "@/components/ui/SegmentTabs";
+import type { UiDensity } from "@/lib/ui/types";
 
 interface JournalLine {
     accountCode: string;
@@ -47,7 +49,6 @@ interface Account {
 
 interface Props {
     branchName: string;
-    businessName: string;
     journalEntries: JournalEntry[];
     ledgerByAccount: Record<string, LedgerAccount>;
     trialBalance: TrialBalanceLine[];
@@ -55,6 +56,7 @@ interface Props {
     incomeStatement: IncomeStatementData;
     balanceSheet: BalanceSheetData;
     accounts: Account[];
+    density?: UiDensity;
 }
 
 function filterByDate<T extends { rawDate?: string }>(
@@ -80,7 +82,6 @@ function filterByDate<T extends { rawDate?: string }>(
 
 export function BranchAccountingTabs({
     branchName,
-    businessName,
     journalEntries,
     ledgerByAccount,
     trialBalance,
@@ -88,6 +89,7 @@ export function BranchAccountingTabs({
     incomeStatement,
     balanceSheet,
     accounts,
+    density = "comfortable",
 }: Props) {
     const [activeTab, setActiveTab] = useState("journal");
     const [dateFilter, setDateFilter] = useState<DateFilterState>({ mode: "all" });
@@ -122,50 +124,48 @@ export function BranchAccountingTabs({
 
     return (
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 min-h-0 flex flex-col">
-            <TabsList className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 w-full overflow-x-auto flex-nowrap h-auto p-1 gap-1 justify-start flex-shrink-0">
-                {[
-                    { value: "journal", label: "Jurnal Umum" },
-                    { value: "ledger", label: "Buku Besar" },
-                    { value: "trial-balance", label: "Neraca Saldo" },
-                    { value: "income", label: "Laba Rugi" },
-                    { value: "balance", label: "Neraca" },
-                    { value: "accounts", label: "Daftar Akun" },
-                ].map((tab) => (
-                    <TabsTrigger
-                        key={tab.value}
-                        value={tab.value}
-                        className="data-[state=active]:bg-indigo-50 dark:data-[state=active]:bg-indigo-500/20 data-[state=active]:text-indigo-600 dark:data-[state=active]:text-indigo-400 text-slate-600 dark:text-slate-500 text-xs font-medium px-3 py-2 rounded-md whitespace-nowrap transition-all"
-                    >
-                        {tab.label}
-                    </TabsTrigger>
-                ))}
-            </TabsList>
+            <div className="mb-2 flex-shrink-0 overflow-x-auto">
+                <SegmentTabs
+                    value={activeTab}
+                    onChange={setActiveTab}
+                    items={[
+                        { value: "journal", label: "Jurnal Umum" },
+                        { value: "ledger", label: "Buku Besar" },
+                        { value: "trial-balance", label: "Neraca Saldo" },
+                        { value: "income", label: "Laba Rugi" },
+                        { value: "balance", label: "Neraca" },
+                        { value: "accounts", label: "Daftar Akun" },
+                    ]}
+                    className="min-w-max"
+                />
+            </div>
 
-            <TabsContent value="journal" className="mt-2 flex-1 min-h-0 overflow-auto">
-                <JournalTable entries={filteredJournal} branchName={branchName} dateFilter={dateFilter} onDateFilterChange={setDateFilter} />
+            <TabsContent value="journal" className="mt-0 flex-1 min-h-0 overflow-auto animate-in fade-in slide-in-from-bottom-1 duration-150">
+                <JournalTable entries={filteredJournal} branchName={branchName} dateFilter={dateFilter} onDateFilterChange={setDateFilter} density={density} />
             </TabsContent>
 
-            <TabsContent value="ledger" className="mt-2 flex-1 min-h-0 overflow-auto">
-                <LedgerView accounts={accounts} ledgerByAccount={filteredLedger} branchName={branchName} />
+            <TabsContent value="ledger" className="mt-0 flex-1 min-h-0 overflow-auto animate-in fade-in slide-in-from-bottom-1 duration-150">
+                <LedgerView accounts={accounts} ledgerByAccount={filteredLedger} branchName={branchName} density={density} />
             </TabsContent>
 
-            <TabsContent value="trial-balance" className="mt-2 flex-1 min-h-0 overflow-auto">
+            <TabsContent value="trial-balance" className="mt-0 flex-1 min-h-0 overflow-auto animate-in fade-in slide-in-from-bottom-1 duration-150">
                 <TrialBalanceTable
                     adjusted={trialBalance}
                     postClosing={postClosingTrialBalance}
                     branchName={branchName}
+                    density={density}
                 />
             </TabsContent>
 
-            <TabsContent value="income" className="mt-2 flex-1 min-h-0 overflow-auto">
+            <TabsContent value="income" className="mt-0 flex-1 min-h-0 overflow-auto animate-in fade-in slide-in-from-bottom-1 duration-150">
                 <IncomeStatementView data={incomeStatement} branchName={branchName} />
             </TabsContent>
 
-            <TabsContent value="balance" className="mt-2 flex-1 min-h-0 overflow-auto">
+            <TabsContent value="balance" className="mt-0 flex-1 min-h-0 overflow-auto animate-in fade-in slide-in-from-bottom-1 duration-150">
                 <BalanceSheetView data={balanceSheet} branchName={branchName} />
             </TabsContent>
 
-            <TabsContent value="accounts" className="mt-2 flex-1 min-h-0 overflow-auto">
+            <TabsContent value="accounts" className="mt-0 flex-1 min-h-0 overflow-auto animate-in fade-in slide-in-from-bottom-1 duration-150">
                 <ChartOfAccountsTable accounts={accounts} branchName={branchName} />
             </TabsContent>
         </Tabs>

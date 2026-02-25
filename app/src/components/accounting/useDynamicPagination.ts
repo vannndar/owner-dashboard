@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import { useState, useRef, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
 
 interface UseDynamicPaginationOptions {
     /** Fixed page size — used when dynamic is false or not set */
@@ -35,7 +35,7 @@ export function useDynamicPagination<T>(
 
     const containerRef = useRef<HTMLDivElement>(null);
     const [dynamicPageSize, setDynamicPageSize] = useState<number | null>(null);
-    const [page, setPage] = useState(1);
+    const [requestedPage, setRequestedPage] = useState(1);
 
     // The effective page size — dynamic calculation or fixed fallback
     const pageSize = dynamic && dynamicPageSize !== null ? dynamicPageSize : fixedPageSize;
@@ -61,16 +61,15 @@ export function useDynamicPagination<T>(
         return () => observer.disconnect();
     }, [dynamic, rowHeight, headerHeight, buffer, minRows]);
 
-    // Reset to page 1 when data changes
-    useEffect(() => {
-        setPage(1);
-    }, [data]);
-
-    // Clamp page if total pages shrinks
     const totalPages = Math.max(1, Math.ceil(data.length / pageSize));
-    useEffect(() => {
-        if (page > totalPages) setPage(totalPages);
-    }, [page, totalPages]);
+    const page = Math.min(requestedPage, totalPages);
+
+    const setPage: Dispatch<SetStateAction<number>> = (updater) => {
+        setRequestedPage((prev) => {
+            const next = typeof updater === "function" ? updater(prev) : updater;
+            return Math.max(1, Math.min(totalPages, next));
+        });
+    };
 
     const start = (page - 1) * pageSize;
     const end = start + pageSize;
