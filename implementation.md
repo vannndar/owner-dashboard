@@ -85,6 +85,22 @@ npm run migrate:sqlite-to-supabase
 - Rotate existing branch API keys
 - Re-run Supabase security advisor
 
+## Execution Log (2026-02-25)
+- Data migration from Prisma SQLite to Supabase has been executed successfully using:
+```bash
+cd app
+npm run migrate:sqlite-to-supabase
+```
+- Result in Supabase:
+  - `businesses`: 2 rows
+  - `branches`: 2 rows
+  - `accounts`: 14 rows
+  - `journal_entries`: 64 rows
+  - `journal_lines`: 128 rows
+- Migrated accounting dataset is attached to:
+  - Business: `Laundry Bersih`
+  - Branch: `Cabang Utama`
+
 ## Notes
 - `journal.md` remains source reference for accounting semantics.
 - Amount precision now follows Postgres `numeric(18,2)`.
