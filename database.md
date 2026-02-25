@@ -4,7 +4,6 @@
 - Date: 2026-02-25
 - Database: Supabase Postgres
 - Auth: Supabase Auth (`auth.users`)
-- Legacy source for cutover: `app/prisma/dev.db`
 - Migration style: additive migrations, UUID-based schema
 
 ## Core Tables
@@ -100,17 +99,12 @@ where branch_id = :branch_id
 2. Reporting + ops foundation:
 - `app/supabase/migrations/20260226_add_reporting_metrics_and_ops_tables.sql`
 
-## Cutover / Backfill Command
-```bash
-cd app
-npm run migrate:sqlite-to-supabase
-```
-
-This script now also backfills `daily_branch_metrics` from migrated journal data.
+## Cutover Status
+- SQLite/Prisma local artifacts have been removed.
+- Supabase is now the single source of truth for application data.
 
 ## Operational Rules
 1. API keys remain hashed in storage (`api_key_hash`) and only `api_key_last4` is displayable.
 2. Sync endpoint contracts remain backward-compatible.
 3. Accounting amounts are persisted as `numeric(18,2)`.
 4. Any further schema change must be added via migration and reflected in this file.
-

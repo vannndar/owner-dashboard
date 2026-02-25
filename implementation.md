@@ -59,10 +59,24 @@
   - `src/lib/accounting/daily-metrics.ts`
 - Dashboard and business summary now prefer `daily_branch_metrics`, with raw-data fallback
 - Sync journal endpoint now rebuilds daily metrics for affected dates
-- Migration script now backfills `daily_branch_metrics` after SQLite -> Supabase cutover
+- Historical SQLite -> Supabase cutover script has been retired after migration completion
 - Rate limiting moved to persistent Supabase-backed strategy with in-memory fallback
 - Added basic audit logging helper:
   - `src/lib/security/audit-log.ts`
+
+6. Dependency cleanup
+- Removed unused runtime packages:
+  - `date-fns`
+  - `xlsx`
+- Removed SQLite/Prisma cutover artifacts after Supabase migration completion:
+  - `better-sqlite3` dependency
+  - `migrate:sqlite-to-supabase` npm script
+  - `app/scripts/migrate-sqlite-to-supabase.mjs`
+  - `app/prisma/` local database artifacts
+- Verified after cleanup:
+  - `npm run lint` passed
+  - `npm run test` passed (7 tests)
+  - `npm run build` passed
 
 ## Tests and Quality
 - Added unit tests:
@@ -79,15 +93,8 @@
 1. Apply the new Supabase migration before relying on aggregate metrics/rate-limit/audit tables:
 - `app/supabase/migrations/20260226_add_reporting_metrics_and_ops_tables.sql`
 
-2. If historical data already exists, re-run the cutover script (or run equivalent backfill) to prefill `daily_branch_metrics`:
-```bash
-cd app
-npm run migrate:sqlite-to-supabase
-```
-
 ## Notes
 - `journal.md` remains source reference for accounting semantics.
 - External sync contracts are unchanged:
   - `POST /api/v1/sync/journal`
   - `POST /api/v1/sync/accounts`
-
