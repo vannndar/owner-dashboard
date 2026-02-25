@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { apiKeyLast4, generateApiKey, hashApiKey } from "@/lib/security/api-key";
+import { logAuditEvent } from "@/lib/security/audit-log";
 
 export async function POST(_req: Request, { params }: { params: Promise<{ branchId: string }> }) {
   const { branchId } = await params;
@@ -42,6 +44,19 @@ export async function POST(_req: Request, { params }: { params: Promise<{ branch
     .eq("id", branch.id);
 
   if (updateError) return NextResponse.json({ error: updateError.message }, { status: 400 });
+
+  await logAuditEvent({
+    actorUserId: user.id,
+    branchId: branch.id,
+    eventType: "rotate_api_key",
+    payload: { via: "api_route" },
+  });
+
+  revalidatePath("/dashboard");
+  revalidatePath("/businesses");
+  revalidatePath(`/businesses/${business.id}`);
+  revalidatePath(`/businesses/${business.id}/branches/${branch.id}`);
+  revalidatePath("/settings");
 
   return NextResponse.json({ success: true, apiKey: plainApiKey });
 }

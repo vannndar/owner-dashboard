@@ -7,102 +7,87 @@
 - Styling/UI: Tailwind + shadcn
 - Accounting engine: TypeScript reports in `src/lib/accounting/*`
 
-## Completed Migration Work
-1. Supabase schema deployed
-- Tables: `profiles`, `businesses`, `branches`, `accounts`, `journal_entries`, `journal_lines`
-- Enums: `account_type`, `normal_balance`, `entry_type`
-- Indexes, FK constraints, `set_updated_at` trigger
-- RLS enabled and owner-scoped policies applied
-- Security lint fixed (`search_path` hardening)
+## Delivered This Cycle (Quick-Win Dashboard Phase)
+1. Stability and trust fixes
+- Replaced deprecated `middleware` with Next.js 16 `proxy` (`src/proxy.ts`)
+- Removed mojibake/corrupted UI text on dashboard/business/branch/settings pages
+- Standardized separators and masked API key display (`********last4`)
+- Added loading states:
+  - `src/app/(dashboard)/dashboard/loading.tsx`
+  - `src/app/(dashboard)/businesses/[id]/loading.tsx`
+  - `src/app/(dashboard)/businesses/[id]/branches/[branchId]/loading.tsx`
 
-2. Auth migration in app runtime
-- Removed NextAuth credentials flow
-- Added Supabase auth clients:
-  - `src/lib/supabase/server.ts`
-  - `src/lib/supabase/browser.ts`
-  - `src/lib/supabase/admin.ts`
-- Added auth helper `src/lib/server/auth.ts`
-- Middleware switched to Supabase session checks
-- Added reset password flow pages:
-  - `/auth/forgot-password`
-  - `/auth/reset-password`
+2. Dashboard analytics upgrade
+- Added shared metrics primitives:
+  - `src/lib/dashboard/metrics.ts`
+  - `PeriodKey`, `KpiDelta`, `TrendPoint`, period range helpers
+- Refactored `/dashboard`:
+  - Period switcher (`this_month`, `last_3_months`, `last_6_months`, `year_to_date`)
+  - 6-month trend chart for revenue/expense/net income
+  - KPI delta hints vs previous period
+  - Top branch contribution panel
+- Added cached owner summary (`unstable_cache`, revalidate 120s)
 
-3. Data layer migration in app runtime
-- Replaced all Prisma queries with Supabase queries for:
-  - `/dashboard`
-  - `/businesses`
-  - `/businesses/[id]`
-  - `/businesses/[id]/branches/[branchId]`
-  - `/settings`
-- Replaced internal write routes:
-  - `POST /api/businesses`
-  - `POST /api/businesses/[id]/branches`
+3. UX improvements for accounting views
+- Sticky tab/action rail + report export actions in branch accounting tabs
+- Added CSV/PDF export helpers:
+  - `src/lib/accounting/export.ts`
+- Journal table upgrades:
+  - Inline search
+  - Accessible sortable headers (`aria-sort`, keyboard-focusable sort buttons)
+- Date filter quick actions:
+  - Hari Ini, Bulan Ini, Tahun Ini
+- Chart of Accounts inline search
 
-4. Secure API key model
-- API key helpers:
-  - `src/lib/security/api-key.ts`
-- Store hash only (`api_key_hash`) + display last4
-- New key rotation endpoint:
-  - `POST /api/branches/[branchId]/rotate-key`
-- Branch creation returns plaintext key once
+4. Feature upgrades (input/settings/output)
+- Internal create flows moved to server actions:
+  - `createBusinessAction`
+  - `createBranchAction`
+  - File: `src/app/(dashboard)/businesses/actions.ts`
+- Settings API key rotation UI added:
+  - `src/components/settings/RotateApiKeyDialog.tsx`
+  - `rotateBranchApiKeyAction` in `src/app/(dashboard)/settings/actions.ts`
+- Existing API routes kept backward-compatible
+- Added typed validation layer:
+  - `src/lib/validation/business.ts`
 
-5. External sync hardening
-- Sync endpoints moved to service-role Supabase client
-- Hashed key lookup + active branch validation
-- Idempotent journal sync preserved
-- Added in-memory rate limiting + structured logging
+5. Reporting/data groundwork (phase 2 foundation)
+- Added daily aggregate + operations schema migration:
+  - `app/supabase/migrations/20260226_add_reporting_metrics_and_ops_tables.sql`
+  - New tables: `daily_branch_metrics`, `sync_rate_limits`, `audit_logs`
+- Added daily metrics read/rebuild utilities:
+  - `src/lib/accounting/daily-metrics.ts`
+- Dashboard and business summary now prefer `daily_branch_metrics`, with raw-data fallback
+- Sync journal endpoint now rebuilds daily metrics for affected dates
+- Migration script now backfills `daily_branch_metrics` after SQLite -> Supabase cutover
+- Rate limiting moved to persistent Supabase-backed strategy with in-memory fallback
+- Added basic audit logging helper:
+  - `src/lib/security/audit-log.ts`
 
-6. Prisma removal from runtime
-- Removed Prisma/NextAuth source files from runtime path
-- Removed Prisma/NextAuth dependencies from `package.json`
-- Added migration utility dependency: `better-sqlite3`
+## Tests and Quality
+- Added unit tests:
+  - `src/lib/dashboard/metrics.test.ts`
+  - `src/lib/validation/business.test.ts`
+- Added test runner:
+  - `npm run test` (`tsx --test src/**/*.test.ts`)
+- Verification on this cycle:
+  - `npm run lint` passed
+  - `npm run test` passed (7 tests)
+  - `npm run build` passed
 
-7. Cutover migration tooling
-- Added script: `app/scripts/migrate-sqlite-to-supabase.mjs`
-- Added npm command:
-```bash
-npm run migrate:sqlite-to-supabase
-```
+## Ops Notes
+1. Apply the new Supabase migration before relying on aggregate metrics/rate-limit/audit tables:
+- `app/supabase/migrations/20260226_add_reporting_metrics_and_ops_tables.sql`
 
-## Pending Ops Checklist (Manual)
-1. Set production env vars
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY`
-- `SYNC_API_KEY_PEPPER`
-
-2. Run data cutover
-- Freeze writes on old SQLite-backed deployment
-- Run migration script from `app/`
-- Validate row counts and key reports
-
-3. Force password reset rollout
-- Send reset instructions to migrated users
-- Confirm users complete reset via `/auth/reset-password`
-
-4. Post-cutover verification
-- Smoke test pages and sync APIs
-- Rotate existing branch API keys
-- Re-run Supabase security advisor
-
-## Execution Log (2026-02-25)
-- Data migration from Prisma SQLite to Supabase has been executed successfully using:
+2. If historical data already exists, re-run the cutover script (or run equivalent backfill) to prefill `daily_branch_metrics`:
 ```bash
 cd app
 npm run migrate:sqlite-to-supabase
 ```
-- Result in Supabase:
-  - `businesses`: 2 rows
-  - `branches`: 2 rows
-  - `accounts`: 14 rows
-  - `journal_entries`: 64 rows
-  - `journal_lines`: 128 rows
-- Migrated accounting dataset is attached to:
-  - Business: `Laundry Bersih`
-  - Branch: `Cabang Utama`
 
 ## Notes
 - `journal.md` remains source reference for accounting semantics.
-- Amount precision now follows Postgres `numeric(18,2)`.
-- API payload contracts for sync endpoints are kept backward-compatible.
+- External sync contracts are unchanged:
+  - `POST /api/v1/sync/journal`
+  - `POST /api/v1/sync/accounts`
 

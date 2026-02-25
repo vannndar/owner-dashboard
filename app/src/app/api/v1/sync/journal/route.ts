@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { hashApiKey } from "@/lib/security/api-key";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
+import { rebuildDailyMetricsForBranch } from "@/lib/accounting/daily-metrics";
+import { logAuditEvent } from "@/lib/security/audit-log";
 import type { Enums } from "@/lib/supabase/types";
 
 interface RawLine {
@@ -31,7 +34,7 @@ export async function POST(req: NextRequest) {
   }
 
   const keyHash = hashApiKey(rawApiKey);
-  if (!enforceRateLimit(`sync-journal:${keyHash}`, 120, 60_000)) {
+  if (!(await enforceRateLimit(`sync-journal:${keyHash}`, 120, 60_000))) {
     return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
   }
 
@@ -39,7 +42,7 @@ export async function POST(req: NextRequest) {
 
   const { data: branch, error: branchError } = await supabase
     .from("branches")
-    .select("id,is_active")
+    .select("id,is_active,business_id")
     .eq("api_key_hash", keyHash)
     .maybeSingle();
 
@@ -61,6 +64,7 @@ export async function POST(req: NextRequest) {
   }
 
   const errors: string[] = [];
+  const syncedDates: string[] = [];
   let synced = 0;
 
   for (const entry of entries) {
@@ -150,7 +154,41 @@ export async function POST(req: NextRequest) {
     }
 
     synced += 1;
+    syncedDates.push(entryDate);
   }
+
+  if (syncedDates.length > 0) {
+    const sortedDates = [...syncedDates].sort();
+    const from = sortedDates[0];
+    const to = sortedDates[sortedDates.length - 1];
+    try {
+      await rebuildDailyMetricsForBranch(supabase, branch.id, from, to);
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          route: "/api/v1/sync/journal",
+          branchId: branch.id,
+          message: "Failed to rebuild daily metrics",
+          error: error instanceof Error ? error.message : "unknown",
+        })
+      );
+    }
+  }
+
+  await logAuditEvent({
+    branchId: branch.id,
+    eventType: "sync_journal",
+    payload: {
+      synced,
+      errors: errors.length,
+      references: entries.map((entry) => entry.reference_no),
+    },
+  });
+
+  revalidatePath("/dashboard");
+  revalidatePath("/businesses");
+  revalidatePath(`/businesses/${branch.business_id}`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}`);
 
   console.info(
     JSON.stringify({

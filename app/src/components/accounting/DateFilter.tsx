@@ -128,6 +128,30 @@ export function DateFilter({ value, onChange }: Props) {
         <span className="text-xs font-medium">Periode:</span>
       </div>
 
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => onChange({ mode: "day", from: toYMD(now) })}
+          className="rounded-md border border-[var(--border)] bg-[var(--interactive-default)] px-2 py-1 text-[10px] text-[var(--text-muted)] transition-colors hover:bg-[var(--interactive-hover)] hover:text-[var(--text-strong)]"
+        >
+          Hari Ini
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange({ mode: "month", ...getMonthRange(currentYear, currentMonth) })}
+          className="rounded-md border border-[var(--border)] bg-[var(--interactive-default)] px-2 py-1 text-[10px] text-[var(--text-muted)] transition-colors hover:bg-[var(--interactive-hover)] hover:text-[var(--text-strong)]"
+        >
+          Bulan Ini
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange({ mode: "year", ...getYearRange(currentYear) })}
+          className="rounded-md border border-[var(--border)] bg-[var(--interactive-default)] px-2 py-1 text-[10px] text-[var(--text-muted)] transition-colors hover:bg-[var(--interactive-hover)] hover:text-[var(--text-strong)]"
+        >
+          Tahun Ini
+        </button>
+      </div>
+
       <select value={value.mode} onChange={(e) => handleModeChange(e.target.value as DateFilterState["mode"])} className={controlClass}>
         {Object.entries(MODE_LABELS).map(([k, v]) => (
           <option key={k} value={k}>

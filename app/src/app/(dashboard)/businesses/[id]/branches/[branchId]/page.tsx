@@ -14,10 +14,6 @@ import { calculateLedger } from "@/lib/accounting/ledger";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireAuthenticatedUser } from "@/lib/server/auth";
 
-function toDateOnly(dateString: string): string {
-  return dateString;
-}
-
 function formatDateID(dateString: string): string {
   const date = new Date(`${dateString}T00:00:00Z`);
   const dd = String(date.getUTCDate()).padStart(2, "0");
@@ -29,8 +25,6 @@ function formatDateID(dateString: string): string {
 function toNumber(value: number | string): number {
   return typeof value === "number" ? value : Number(value);
 }
-
-export const dynamic = "force-dynamic";
 
 export default async function BranchPage({
   params,
@@ -114,7 +108,7 @@ export default async function BranchPage({
 
   const journalEntries = (entries ?? []).map((entry) => ({
     id: entry.id,
-    rawDate: toDateOnly(entry.entry_date),
+    rawDate: entry.entry_date,
     date: formatDateID(entry.entry_date),
     referenceNo: entry.reference_no,
     entryType: entry.entry_type,
@@ -179,14 +173,14 @@ export default async function BranchPage({
               </Badge>
             </div>
             <p className="text-xs text-[var(--text-muted)]">
-              {business.name} � {branch.address ?? "Alamat belum diset"}
+              {business.name} - {branch.address ?? "Alamat belum diset"}
             </p>
           </div>
 
           <div className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-elev-2)] px-3 py-1.5 text-xs">
             <Key className="h-3 w-3 text-[var(--text-muted)]" />
             <span className="text-[var(--text-muted)]">API Key:</span>
-            <code className="text-[var(--brand)]">��������{branch.api_key_last4}</code>
+            <code className="text-[var(--brand)]">********{branch.api_key_last4}</code>
           </div>
         </div>
       </div>
@@ -215,3 +209,4 @@ export default async function BranchPage({
     </div>
   );
 }
+

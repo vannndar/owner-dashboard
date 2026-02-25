@@ -4,10 +4,9 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { PanelCard } from "@/components/ui/PanelCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ToneText } from "@/components/ui/ToneText";
+import { RotateApiKeyDialog } from "@/components/settings/RotateApiKeyDialog";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireAuthenticatedUser } from "@/lib/server/auth";
-
-export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   const user = await requireAuthenticatedUser();
@@ -60,7 +59,13 @@ export default async function SettingsPage() {
         <div className="grid grid-cols-3 gap-3">
           {[
             { label: "Total Bisnis", val: businesses?.length ?? 0 },
-            { label: "Total Cabang", val: (businesses ?? []).reduce((sum, biz) => sum + (branchesByBusinessId.get(biz.id)?.length ?? 0), 0) },
+            {
+              label: "Total Cabang",
+              val: (businesses ?? []).reduce(
+                (sum, biz) => sum + (branchesByBusinessId.get(biz.id)?.length ?? 0),
+                0
+              ),
+            },
             { label: "Auth", val: "Supabase Auth" },
           ].map((stat) => (
             <div key={stat.label} className="surface-2 border border-[var(--border)] p-3 text-center">
@@ -80,7 +85,10 @@ export default async function SettingsPage() {
           </p>
           <ToneText as="p" className="text-xs">
             API key disimpan dalam bentuk hash untuk keamanan. Hanya 4 karakter terakhir yang ditampilkan.
-            Header: <code className="rounded bg-[var(--bg-elev-2)] px-1 text-[var(--brand)]">X-API-Key: YOUR_KEY</code>
+            Header:{" "}
+            <code className="rounded bg-[var(--bg-elev-2)] px-1 text-[var(--brand)]">
+              X-API-Key: YOUR_KEY
+            </code>
           </ToneText>
         </div>
 
@@ -109,8 +117,11 @@ export default async function SettingsPage() {
                         <MapPin className="h-3.5 w-3.5 flex-shrink-0 text-[var(--text-muted)]" />
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-medium text-[var(--text-strong)]">{branch.name}</p>
-                          <code className="break-all font-mono text-[11px] text-[var(--brand)]">••••••••{branch.api_key_last4}</code>
+                          <code className="break-all font-mono text-[11px] text-[var(--brand)]">
+                            ********{branch.api_key_last4}
+                          </code>
                         </div>
+                        <RotateApiKeyDialog branchId={branch.id} />
                       </div>
                     ))
                   )}

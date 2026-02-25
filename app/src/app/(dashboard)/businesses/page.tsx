@@ -84,7 +84,7 @@ export default async function BusinessesPage() {
                       </Badge>
                     </div>
                     <p className="text-sm text-[var(--text-muted)]">
-                      {biz.type} • {bizBranches.length} cabang aktif
+                      {biz.type} - {bizBranches.length} cabang aktif
                     </p>
                     {bizBranches.length > 0 ? (
                       <div className="mt-1.5 flex flex-wrap gap-1">
@@ -116,4 +116,5 @@ export default async function BusinessesPage() {
     </div>
   );
 }
+
 

@@ -1,10 +1,11 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ToneText } from "@/components/ui/ToneText";
 import { ACCOUNT_LABELS, ACCOUNT_TONE_MAP } from "@/lib/ui/account-tones";
+import { Input } from "@/components/ui/input";
 
 interface Account {
   code: string;
@@ -24,11 +25,24 @@ const GROUPS: (keyof typeof ACCOUNT_TONE_MAP)[] = [
 ];
 
 export function ChartOfAccountsTable({ accounts, branchName }: { accounts: Account[]; branchName: string }) {
+  const [search, setSearch] = useState("");
+
+  const filteredAccounts = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+    if (!keyword) return accounts;
+    return accounts.filter(
+      (account) =>
+        account.code.toLowerCase().includes(keyword) ||
+        account.name.toLowerCase().includes(keyword) ||
+        ACCOUNT_LABELS[account.type].toLowerCase().includes(keyword)
+    );
+  }, [accounts, search]);
+
   const grouped = GROUPS.map((type) => ({
     type,
     label: ACCOUNT_LABELS[type],
     tone: ACCOUNT_TONE_MAP[type],
-    accounts: accounts.filter((a) => a.type === type).sort((a, b) => a.code.localeCompare(b.code)),
+    accounts: filteredAccounts.filter((a) => a.type === type).sort((a, b) => a.code.localeCompare(b.code)),
   })).filter((g) => g.accounts.length > 0);
 
   return (
@@ -38,7 +52,7 @@ export function ChartOfAccountsTable({ accounts, branchName }: { accounts: Accou
           <div>
             <h2 className="text-base font-semibold text-[var(--text-strong)]">Daftar Akun (Chart of Accounts)</h2>
             <ToneText as="p" className="mt-0.5 text-xs">
-              {branchName} - {accounts.length} akun terdaftar
+              {branchName} - {filteredAccounts.length} akun terdaftar
             </ToneText>
           </div>
           <div className="flex max-w-xs flex-wrap justify-end gap-1.5">
@@ -51,10 +65,25 @@ export function ChartOfAccountsTable({ accounts, branchName }: { accounts: Accou
         </div>
       </CardHeader>
       <CardContent className="flex flex-1 min-h-0 flex-col p-0 pt-0">
-        {accounts.length === 0 ? (
+        <div className="border-b border-[var(--border)] px-4 py-2">
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Cari kode akun, nama akun, atau kelompok..."
+            className="h-8 bg-[var(--interactive-default)] text-xs"
+            aria-label="Cari akun"
+          />
+        </div>
+        {filteredAccounts.length === 0 ? (
           <ToneText as="p" className="py-12 text-center text-sm">
-            Belum ada akun terdaftar. Sinkronisasi dari aplikasi kasir menggunakan{" "}
-            <code className="text-[var(--brand)]">POST /api/v1/sync/accounts</code>
+            {accounts.length === 0 ? (
+              <>
+                Belum ada akun terdaftar. Sinkronisasi dari aplikasi kasir menggunakan{" "}
+                <code className="text-[var(--brand)]">POST /api/v1/sync/accounts</code>
+              </>
+            ) : (
+              "Belum ada akun yang cocok dengan pencarian ini."
+            )}
           </ToneText>
         ) : (
           <div className="flex-1 min-h-0 overflow-auto">

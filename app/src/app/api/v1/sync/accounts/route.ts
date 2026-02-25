@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { hashApiKey } from "@/lib/security/api-key";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
+import { logAuditEvent } from "@/lib/security/audit-log";
 import type { Enums } from "@/lib/supabase/types";
 
 export async function POST(req: NextRequest) {
@@ -9,14 +11,14 @@ export async function POST(req: NextRequest) {
   if (!rawApiKey) return NextResponse.json({ error: "Missing X-API-Key" }, { status: 401 });
 
   const keyHash = hashApiKey(rawApiKey);
-  if (!enforceRateLimit(`sync-accounts:${keyHash}`, 120, 60_000)) {
+  if (!(await enforceRateLimit(`sync-accounts:${keyHash}`, 120, 60_000))) {
     return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
   }
 
   const supabase = createSupabaseAdminClient();
   const { data: branch, error: branchError } = await supabase
     .from("branches")
-    .select("id,is_active")
+    .select("id,is_active,business_id")
     .eq("api_key_hash", keyHash)
     .maybeSingle();
 
@@ -65,6 +67,17 @@ export async function POST(req: NextRequest) {
       timestamp: new Date().toISOString(),
     })
   );
+
+  await logAuditEvent({
+    branchId: branch.id,
+    eventType: "sync_accounts",
+    payload: { synced },
+  });
+
+  revalidatePath("/dashboard");
+  revalidatePath("/businesses");
+  revalidatePath(`/businesses/${branch.business_id}`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}`);
 
   return NextResponse.json({ success: true, synced });
 }

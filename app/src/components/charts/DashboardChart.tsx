@@ -1,8 +1,8 @@
 "use client";
 
 import {
-  BarChart,
-  Bar,
+  LineChart,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -10,13 +10,11 @@ import {
   ResponsiveContainer,
   Legend,
 } from "recharts";
+import type { TrendPoint } from "@/lib/dashboard/metrics";
 
 interface Props {
-  revenue: number;
-  expense: number;
-  netIncome: number;
+  data: TrendPoint[];
   theme?: "light" | "dark";
-  variant?: "overview" | "detail";
 }
 
 function formatShort(val: number): string {
@@ -26,22 +24,10 @@ function formatShort(val: number): string {
 }
 
 export function DashboardChart({
-  revenue,
-  expense,
-  netIncome,
+  data,
   theme = "light",
-  variant = "overview",
 }: Props) {
-  const data = [
-    {
-      name: variant === "detail" ? "Periode Aktif" : "Bulan Ini",
-      Pendapatan: revenue,
-      Beban: expense,
-      "Laba Bersih": Math.max(0, netIncome),
-    },
-  ];
-
-  if (revenue === 0 && expense === 0) {
+  if (data.length === 0 || data.every((item) => item.revenue === 0 && item.expense === 0)) {
     return (
       <div className="flex h-56 items-center justify-center text-sm text-[var(--text-muted)]">
         Belum ada data transaksi pada periode ini
@@ -55,10 +41,10 @@ export function DashboardChart({
   return (
     <div className="h-56">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 6, right: 12, left: 0, bottom: 6 }}>
+        <LineChart data={data} margin={{ top: 6, right: 12, left: 0, bottom: 6 }}>
           <CartesianGrid vertical={false} stroke={gridColor} />
           <XAxis
-            dataKey="name"
+            dataKey="period"
             tick={{ fill: tickColor, fontSize: 12, fontWeight: 500 }}
             axisLine={false}
             tickLine={false}
@@ -83,10 +69,34 @@ export function DashboardChart({
             ]}
           />
           <Legend wrapperStyle={{ fontSize: "12px", color: "var(--text-muted)" }} />
-          <Bar dataKey="Pendapatan" fill="var(--success)" radius={[6, 6, 0, 0]} />
-          <Bar dataKey="Beban" fill="var(--danger)" radius={[6, 6, 0, 0]} />
-          <Bar dataKey="Laba Bersih" fill="var(--info)" radius={[6, 6, 0, 0]} />
-        </BarChart>
+          <Line
+            type="monotone"
+            dataKey="revenue"
+            name="Pendapatan"
+            stroke="var(--success)"
+            strokeWidth={2}
+            dot={{ r: 2 }}
+            activeDot={{ r: 4 }}
+          />
+          <Line
+            type="monotone"
+            dataKey="expense"
+            name="Beban"
+            stroke="var(--danger)"
+            strokeWidth={2}
+            dot={{ r: 2 }}
+            activeDot={{ r: 4 }}
+          />
+          <Line
+            type="monotone"
+            dataKey="netIncome"
+            name="Laba Bersih"
+            stroke="var(--info)"
+            strokeWidth={2}
+            dot={{ r: 2 }}
+            activeDot={{ r: 4 }}
+          />
+        </LineChart>
       </ResponsiveContainer>
     </div>
   );

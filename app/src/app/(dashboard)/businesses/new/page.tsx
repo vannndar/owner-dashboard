@@ -1,52 +1,53 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Building2, ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Building2, Loader2, ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
+import {
+  createBusinessAction,
+  initialCreateBusinessState,
+} from "@/app/(dashboard)/businesses/actions";
 
-const BUSINESS_TYPES = ["Laundry", "Restoran", "Kafe", "Retail/Toko", "Jasa", "Manufaktur", "Properti", "Lainnya"];
+const BUSINESS_TYPES = [
+  "Laundry",
+  "Restoran",
+  "Kafe",
+  "Retail/Toko",
+  "Jasa",
+  "Manufaktur",
+  "Properti",
+  "Lainnya",
+];
 
 export default function NewBusinessPage() {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
-  const [name, setName] = useState("");
   const [type, setType] = useState("Laundry");
   const [customType, setCustomType] = useState("");
-  const [error, setError] = useState("");
+  const [state, formAction, pending] = useActionState(createBusinessAction, initialCreateBusinessState);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    const finalType = type === "Lainnya" ? customType : type;
-    if (!name.trim() || !finalType.trim()) {
-      setError("Nama dan jenis bisnis wajib diisi");
-      return;
+  const finalType = useMemo(
+    () => (type === "Lainnya" ? customType.trim() : type),
+    [type, customType]
+  );
+
+  useEffect(() => {
+    if (state.ok && state.businessId) {
+      router.push(`/businesses/${state.businessId}`);
+      router.refresh();
     }
-
-    startTransition(async () => {
-      const res = await fetch("/api/businesses", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), type: finalType.trim() }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        router.push(`/businesses/${data.id}`);
-      } else {
-        const err = await res.json();
-        setError(err.error ?? "Terjadi kesalahan");
-      }
-    });
-  };
+  }, [router, state.businessId, state.ok]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <Link href="/businesses" className="inline-flex items-center gap-2 text-sm text-[var(--text-muted)] hover:text-[var(--text-strong)]">
+      <Link
+        href="/businesses"
+        className="inline-flex items-center gap-2 text-sm text-[var(--text-muted)] hover:text-[var(--text-strong)]"
+      >
         <ArrowLeft className="h-4 w-4" />
         Kembali ke Daftar Bisnis
       </Link>
@@ -67,14 +68,13 @@ export default function NewBusinessPage() {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form action={formAction} className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="name">Nama Bisnis</Label>
             <Input
               id="name"
+              name="name"
               placeholder="Contoh: Laundry Bersih Jaya"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
               className="bg-[var(--bg-elev-1)]"
               required
             />
@@ -83,18 +83,18 @@ export default function NewBusinessPage() {
           <div className="space-y-2">
             <Label>Jenis Bisnis</Label>
             <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-              {BUSINESS_TYPES.map((t) => (
+              {BUSINESS_TYPES.map((businessType) => (
                 <button
-                  key={t}
+                  key={businessType}
                   type="button"
-                  onClick={() => setType(t)}
+                  onClick={() => setType(businessType)}
                   className={`rounded-lg border px-3 py-2 text-sm transition-colors ${
-                    type === t
+                    type === businessType
                       ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
                       : "border-[var(--border)] bg-[var(--bg-elev-2)] text-[var(--text-muted)] hover:text-[var(--text-strong)]"
                   }`}
                 >
-                  {t}
+                  {businessType}
                 </button>
               ))}
             </div>
@@ -102,24 +102,25 @@ export default function NewBusinessPage() {
               <Input
                 placeholder="Masukkan jenis bisnis..."
                 value={customType}
-                onChange={(e) => setCustomType(e.target.value)}
+                onChange={(event) => setCustomType(event.target.value)}
                 className="bg-[var(--bg-elev-1)]"
               />
             ) : null}
+            <input type="hidden" name="type" value={finalType} />
           </div>
 
-          {error ? (
+          {state.error ? (
             <div className="rounded-lg border border-[color:oklch(from_var(--danger)_l_c_h_/0.35)] bg-[color:oklch(from_var(--danger)_l_c_h_/0.08)] px-3 py-2 text-sm text-[var(--danger)]">
-              {error}
+              {state.error}
             </div>
           ) : null}
 
           <Button
             type="submit"
-            disabled={isPending}
+            disabled={pending}
             className="w-full bg-[var(--brand)] text-white hover:bg-[var(--brand-strong)]"
           >
-            {isPending ? (
+            {pending ? (
               <span className="inline-flex items-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
               </span>
@@ -132,3 +133,4 @@ export default function NewBusinessPage() {
     </div>
   );
 }
+

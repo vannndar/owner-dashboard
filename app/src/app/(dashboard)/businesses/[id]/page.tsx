@@ -2,24 +2,18 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, MapPin, ChevronRight } from "lucide-react";
-import { aggregateAccountBalances, calculateIncomeStatement } from "@/lib/accounting/reports";
 import { formatIDRFull } from "@/lib/accounting/ledger";
 import { AddBranchDialog } from "@/components/businesses/AddBranchDialog";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireAuthenticatedUser } from "@/lib/server/auth";
-
-export const dynamic = "force-dynamic";
-
-function toNumber(value: number | string): number {
-  return typeof value === "number" ? value : Number(value);
-}
+import { getPeriodRanges } from "@/lib/dashboard/metrics";
+import { calculateDailyMetricsFromRaw, fetchDailyMetrics } from "@/lib/accounting/daily-metrics";
 
 export default async function BusinessDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireAuthenticatedUser();
-
   const supabase = await createSupabaseServerClient();
 
   const { data: business, error: businessError } = await supabase
@@ -40,112 +34,63 @@ export default async function BusinessDetailPage({ params }: { params: Promise<{
 
   if (branchError) throw branchError;
 
+  const ranges = getPeriodRanges("this_month");
   const branchIds = (branches ?? []).map((branch) => branch.id);
 
-  const { data: accounts, error: accountError } = branchIds.length
-    ? await supabase
-        .from("accounts")
-        .select("branch_id,code,name,type,normal_balance")
-        .in("branch_id", branchIds)
-    : { data: [], error: null };
+  let metricRows = [] as Awaited<ReturnType<typeof fetchDailyMetrics>>;
+  if (branchIds.length > 0) {
+    try {
+      metricRows = await fetchDailyMetrics(supabase, branchIds, ranges.currentFrom, ranges.currentTo);
+    } catch {
+      metricRows = [];
+    }
 
-  if (accountError) throw accountError;
-
-  const { data: entries, error: entryError } = branchIds.length
-    ? await supabase
-        .from("journal_entries")
-        .select("id,branch_id,entry_date,entry_type")
-        .in("branch_id", branchIds)
-    : { data: [], error: null };
-
-  if (entryError) throw entryError;
-
-  const entryIds = (entries ?? []).map((entry) => entry.id);
-
-  const { data: lines, error: lineError } = entryIds.length
-    ? await supabase
-        .from("journal_lines")
-        .select("entry_id,account_code,account_name,debit,credit")
-        .in("entry_id", entryIds)
-    : { data: [], error: null };
-
-  if (lineError) throw lineError;
-
-  const now = new Date();
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-
-  const accountsByBranchId = new Map<string, typeof accounts>();
-  for (const account of accounts ?? []) {
-    const current = accountsByBranchId.get(account.branch_id) ?? [];
-    current.push(account);
-    accountsByBranchId.set(account.branch_id, current);
+    if (metricRows.length === 0) {
+      metricRows = await calculateDailyMetricsFromRaw(supabase, branchIds, ranges.currentFrom, ranges.currentTo);
+    }
   }
 
-  const entriesByBranchId = new Map<string, typeof entries>();
-  for (const entry of entries ?? []) {
-    const current = entriesByBranchId.get(entry.branch_id) ?? [];
-    current.push(entry);
-    entriesByBranchId.set(entry.branch_id, current);
-  }
-
-  const linesByEntryId = new Map<string, typeof lines>();
-  for (const line of lines ?? []) {
-    const current = linesByEntryId.get(line.entry_id) ?? [];
-    current.push(line);
-    linesByEntryId.set(line.entry_id, current);
+  const metricsByBranch = new Map<string, { revenue: number; expense: number; netIncome: number; entriesCount: number }>();
+  for (const row of metricRows) {
+    const current = metricsByBranch.get(row.branchId) ?? { revenue: 0, expense: 0, netIncome: 0, entriesCount: 0 };
+    current.revenue += row.revenue;
+    current.expense += row.expense;
+    current.netIncome += row.netIncome;
+    current.entriesCount += row.entriesCount;
+    metricsByBranch.set(row.branchId, current);
   }
 
   const branchStats = (branches ?? []).map((branch) => {
-    const branchEntries = entriesByBranchId.get(branch.id) ?? [];
-    const branchAccounts = (accountsByBranchId.get(branch.id) ?? []).map((account) => ({
-      code: account.code,
-      name: account.name,
-      type: account.type,
-      normalBalance: account.normal_balance,
-    }));
-
-    const thisMonthLines = branchEntries
-      .filter((entry) => new Date(entry.entry_date) >= startOfMonth)
-      .filter((entry) => entry.entry_type === "UMUM" || entry.entry_type === "PENYESUAIAN")
-      .flatMap((entry) =>
-        (linesByEntryId.get(entry.id) ?? []).map((line) => ({
-          accountCode: line.account_code,
-          accountName: line.account_name,
-          debit: toNumber(line.debit),
-          credit: toNumber(line.credit),
-          entry: { entryType: entry.entry_type },
-        }))
-      );
-
-    const balances = aggregateAccountBalances(thisMonthLines, branchAccounts);
-    const stmt = calculateIncomeStatement(balances);
-
+    const totals = metricsByBranch.get(branch.id) ?? { revenue: 0, expense: 0, netIncome: 0, entriesCount: 0 };
     return {
       id: branch.id,
       name: branch.name,
       address: branch.address,
       isActive: branch.is_active,
-      revenue: stmt.totalRevenue,
-      expense: stmt.totalExpense,
-      netIncome: stmt.netIncome,
-      entryCount: branchEntries.length,
+      revenue: totals.revenue,
+      expense: totals.expense,
+      netIncome: totals.netIncome,
+      entryCount: totals.entriesCount,
     };
   });
 
-  const totalRevenue = branchStats.reduce((s, b) => s + b.revenue, 0);
-  const totalExpense = branchStats.reduce((s, b) => s + b.expense, 0);
+  const totalRevenue = branchStats.reduce((sum, branch) => sum + branch.revenue, 0);
+  const totalExpense = branchStats.reduce((sum, branch) => sum + branch.expense, 0);
   const totalNet = totalRevenue - totalExpense;
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <Link href="/businesses" className="inline-flex items-center gap-2 text-sm text-[var(--text-muted)] hover:text-[var(--text-strong)]">
+      <Link
+        href="/businesses"
+        className="inline-flex items-center gap-2 text-sm text-[var(--text-muted)] hover:text-[var(--text-strong)]"
+      >
         <ArrowLeft className="h-4 w-4" />
         Kembali ke Bisnis
       </Link>
 
       <PageHeader
         title={business.name}
-        subtitle={`${business.type} � ${branchStats.length} cabang`}
+        subtitle={`${business.type} - ${branchStats.length} cabang`}
         actions={<AddBranchDialog businessId={business.id} />}
       />
 
@@ -179,14 +124,22 @@ export default async function BusinessDetailPage({ params }: { params: Promise<{
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <p className="truncate text-sm font-medium text-[var(--text-strong)]">{branch.name}</p>
-                      <Badge variant="outline" className="text-[10px]">{branch.entryCount} entri</Badge>
-                      <Badge variant="outline" className="text-[10px]">{branch.isActive ? "Aktif" : "Nonaktif"}</Badge>
+                      <Badge variant="outline" className="text-[10px]">
+                        {branch.entryCount} entri
+                      </Badge>
+                      <Badge variant="outline" className="text-[10px]">
+                        {branch.isActive ? "Aktif" : "Nonaktif"}
+                      </Badge>
                     </div>
-                    {branch.address ? <p className="truncate text-xs text-[var(--text-muted)]">{branch.address}</p> : null}
+                    {branch.address ? (
+                      <p className="truncate text-xs text-[var(--text-muted)]">{branch.address}</p>
+                    ) : null}
                   </div>
 
                   <div className="text-right">
-                    <p className={`text-sm font-semibold ${branch.netIncome >= 0 ? "text-[var(--success)]" : "text-[var(--danger)]"}`}>
+                    <p
+                      className={`text-sm font-semibold ${branch.netIncome >= 0 ? "text-[var(--success)]" : "text-[var(--danger)]"}`}
+                    >
                       {branch.netIncome >= 0 ? "+" : "-"}Rp {formatIDRFull(Math.abs(branch.netIncome))}
                     </p>
                     <p className="text-xs text-[var(--text-muted)]">laba bulan ini</p>
@@ -202,3 +155,4 @@ export default async function BusinessDetailPage({ params }: { params: Promise<{
     </div>
   );
 }
+

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { apiKeyLast4, generateApiKey, hashApiKey } from "@/lib/security/api-key";
+import { validateBranchInput } from "@/lib/validation/business";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const supabase = await createSupabaseServerClient();
@@ -22,8 +23,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (businessError) return NextResponse.json({ error: businessError.message }, { status: 400 });
   if (!business) return NextResponse.json({ error: "Bisnis tidak ditemukan" }, { status: 404 });
 
-  const { name, address } = await req.json();
-  if (!name) return NextResponse.json({ error: "name wajib diisi" }, { status: 400 });
+  const body = await req.json();
+  const validated = validateBranchInput({
+    businessId: business.id,
+    name: String(body.name ?? ""),
+    address: String(body.address ?? "").trim() || null,
+  });
+  if (!validated.valid || !validated.value) {
+    return NextResponse.json({ error: validated.error ?? "Data cabang tidak valid" }, { status: 400 });
+  }
 
   const plainApiKey = generateApiKey();
 
@@ -31,8 +39,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     .from("branches")
     .insert({
       business_id: business.id,
-      name,
-      address: address ?? null,
+      name: validated.value.name,
+      address: validated.value.address,
       api_key_hash: hashApiKey(plainApiKey),
       api_key_last4: apiKeyLast4(plainApiKey),
     })

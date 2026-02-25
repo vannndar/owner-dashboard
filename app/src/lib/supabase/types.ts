@@ -141,6 +141,50 @@ export type Database = {
           },
         ]
       }
+      daily_branch_metrics: {
+        Row: {
+          branch_id: string
+          created_at: string
+          entries_count: number
+          expense: number
+          id: string
+          metric_date: string
+          net_income: number
+          revenue: number
+          updated_at: string
+        }
+        Insert: {
+          branch_id: string
+          created_at?: string
+          entries_count?: number
+          expense?: number
+          id?: string
+          metric_date: string
+          net_income?: number
+          revenue?: number
+          updated_at?: string
+        }
+        Update: {
+          branch_id?: string
+          created_at?: string
+          entries_count?: number
+          expense?: number
+          id?: string
+          metric_date?: string
+          net_income?: number
+          revenue?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "daily_branch_metrics_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       journal_entries: {
         Row: {
           branch_id: string
@@ -219,6 +263,66 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      audit_logs: {
+        Row: {
+          actor_user_id: string | null
+          branch_id: string | null
+          created_at: string
+          event_type: string
+          id: string
+          payload: Json
+        }
+        Insert: {
+          actor_user_id?: string | null
+          branch_id?: string | null
+          created_at?: string
+          event_type: string
+          id?: string
+          payload?: Json
+        }
+        Update: {
+          actor_user_id?: string | null
+          branch_id?: string | null
+          created_at?: string
+          event_type?: string
+          id?: string
+          payload?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_logs_actor_user_id_fkey"
+            columns: ["actor_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "audit_logs_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sync_rate_limits: {
+        Row: {
+          count: number
+          key: string
+          window_start: string
+        }
+        Insert: {
+          count?: number
+          key: string
+          window_start: string
+        }
+        Update: {
+          count?: number
+          key?: string
+          window_start?: string
+        }
+        Relationships: []
       }
       profiles: {
         Row: {
