@@ -1,150 +1,251 @@
-# Dokumentasi Database & Aturan Pengembangan
+# Database Documentation (Supabase Production)
 
-Dokumen ini mencatat seluruh entitas tabel, fungsi (jika ada), serta panduan pengembangan database menggunakan Prisma ORM dan SQLite, dengan pertimbangan kesiapan migrasi ke Supabase (PostgreSQL) di masa depan.
+## Status
+- Date: 2026-02-25
+- Database: Supabase Postgres
+- Auth: Supabase Auth (`auth.users`)
+- Legacy source for cutover: `app/prisma/dev.db`
+- Migration style: single cutover window with UUID remap
 
-***Status Saat Ini:** Menggunakan Prisma ORM dengan SQLite (Development).*
+## Entity Map (Required Tables)
+1. `auth.users` (managed by Supabase Auth)
+2. `public.profiles`
+3. `public.businesses`
+4. `public.branches`
+5. `public.accounts`
+6. `public.journal_entries`
+7. `public.journal_lines`
 
----
+## Canonical SQL Schema
+```sql
+create extension if not exists pgcrypto;
 
-## 1. Visualisasi Skema Database (ERD)
+create type account_type as enum ('ASET','LIABILITAS','EKUITAS','PENDAPATAN','BEBAN','KONTRA_ASET');
+create type normal_balance as enum ('DEBIT','KREDIT');
+create type entry_type as enum ('UMUM','PENYESUAIAN','PENUTUP');
 
-```mermaid
-erDiagram
-    User ||--o{ Session : "has"
-    User ||--o{ Business : "owns"
-    
-    Business ||--o{ Branch : "has"
-    Branch ||--o{ Account : "has"
-    Branch ||--o{ JournalEntry : "has"
-    
-    JournalEntry ||--o{ JournalLine : "contains"
-    
-    User {
-        String id PK
-        String name
-        String email UK
-        String password
-        DateTime createdAt
-        DateTime updatedAt
-    }
-    
-    Session {
-        String id PK
-        String userId FK
-        String token UK
-        DateTime expiresAt
-        DateTime createdAt
-    }
-    
-    Business {
-        String id PK
-        String ownerId FK
-        String name
-        String type
-        String logo
-        Boolean isActive
-        DateTime createdAt
-        DateTime updatedAt
-    }
-    
-    Branch {
-        String id PK
-        String businessId FK
-        String name
-        String address
-        String apiKey UK
-        Boolean isActive
-        DateTime createdAt
-        DateTime updatedAt
-    }
-    
-    Account {
-        String id PK
-        String branchId FK
-        String code "Unique per Branch"
-        String name
-        String type "ASET, LIABILITAS, dll"
-        String normalBalance "DEBIT, KREDIT"
-        Boolean isActive
-        DateTime createdAt
-        DateTime updatedAt
-    }
-    
-    JournalEntry {
-        String id PK
-        String branchId FK
-        DateTime date
-        String referenceNo
-        String entryType "UMUM, PENYESUAIAN, dll"
-        String description
-        DateTime syncedAt
-        DateTime updatedAt
-    }
-    
-    JournalLine {
-        String id PK
-        String entryId FK
-        String accountCode
-        String accountName
-        String ref
-        Float debit
-        Float credit
-    }
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  full_name text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table public.businesses (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  name text not null,
+  type text not null,
+  logo text,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table public.branches (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  name text not null,
+  address text,
+  api_key_hash text not null unique,
+  api_key_last4 text not null,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table public.accounts (
+  id uuid primary key default gen_random_uuid(),
+  branch_id uuid not null references public.branches(id) on delete cascade,
+  code text not null,
+  name text not null,
+  type account_type not null,
+  normal_balance normal_balance not null,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(branch_id, code)
+);
+
+create table public.journal_entries (
+  id uuid primary key default gen_random_uuid(),
+  branch_id uuid not null references public.branches(id) on delete cascade,
+  entry_date date not null,
+  reference_no text not null,
+  entry_type entry_type not null default 'UMUM',
+  description text,
+  synced_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(branch_id, reference_no, entry_date)
+);
+
+create table public.journal_lines (
+  id uuid primary key default gen_random_uuid(),
+  entry_id uuid not null references public.journal_entries(id) on delete cascade,
+  account_code text not null,
+  account_name text not null,
+  ref text,
+  debit numeric(18,2) not null default 0 check (debit >= 0),
+  credit numeric(18,2) not null default 0 check (credit >= 0)
+);
+
+create index idx_businesses_owner_id on public.businesses(owner_id);
+create index idx_branches_business_id on public.branches(business_id);
+create index idx_accounts_branch_id on public.accounts(branch_id);
+create index idx_journal_entries_branch_date on public.journal_entries(branch_id, entry_date);
+create index idx_journal_lines_entry_id on public.journal_lines(entry_id);
+
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+create trigger trg_profiles_updated_at before update on public.profiles
+for each row execute function public.set_updated_at();
+create trigger trg_businesses_updated_at before update on public.businesses
+for each row execute function public.set_updated_at();
+create trigger trg_branches_updated_at before update on public.branches
+for each row execute function public.set_updated_at();
+create trigger trg_accounts_updated_at before update on public.accounts
+for each row execute function public.set_updated_at();
+create trigger trg_journal_entries_updated_at before update on public.journal_entries
+for each row execute function public.set_updated_at();
 ```
 
----
+## RLS Policies
+```sql
+alter table public.profiles enable row level security;
+alter table public.businesses enable row level security;
+alter table public.branches enable row level security;
+alter table public.accounts enable row level security;
+alter table public.journal_entries enable row level security;
+alter table public.journal_lines enable row level security;
 
-## 2. Definisi Entitas (Tabel)
+create policy "profiles_select_own" on public.profiles
+for select using (id = auth.uid());
 
-### 2.1. Autentikasi
-1. **`User`**
-   - **Fungsi:** Menyimpan data pengguna aplikasi.
-   - **Relasi:** Memiliki *One-to-Many* ke `Business` dan `Session`.
-   - **Aturan Supabase:** Supabase memiliki tabel auth bawaan (`auth.users`). Ke depannya, tabel ini akan disinkronkan atau digantikan/dihubungkan langsung dengan Supabase Auth menggunakan UUID bawaan dari Supabase.
-   
-2. **`Session`**
-   - **Fungsi:** Menyimpan *session token* pengguna untuk login/akses.
-   - **Aturan Supabase:** Jika bermigrasi penuh ke Supabase Auth, tabel ini bisa tidak digunakan karena JWT *handling* dilakukan oleh Supabase.
+create policy "profiles_update_own" on public.profiles
+for update using (id = auth.uid()) with check (id = auth.uid());
 
-### 2.2. Manajemen Bisnis (Multi-tenant)
-3. **`Business`**
-   - **Fungsi:** Akun bisnis/perusahaan dari pemilik (`User`). Satu entitas bisa menaungi beberapa cabang usaha.
-   - **Kolom Penting:** `type` (untuk mengklasifikasikan jenis usaha, mis. Laundry/Restoran).
+create policy "businesses_owner_all" on public.businesses
+for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
 
-4. **`Branch`**
-   - **Fungsi:** Cabang bisnis spesifik. Pembukuan dipisahkan berdasarkan cabang ini.
-   - **Kolom Penting:** `apiKey` (dijadikan sebagai identifier unik/sinkronisasi API jika aplikasi ingin berinteraksi secara eksternal per cabang).
-   - **Aturan Supabase:** Entitas ini cocok dikonfigurasikan dengan fitur *Row Level Security (RLS)* di PostgreSQL agar *User* hanya dapat melihat data `Branch` yang terkait dengan `Business`-nya.
+create policy "branches_owner_all" on public.branches
+for all using (
+  exists (
+    select 1 from public.businesses b
+    where b.id = business_id and b.owner_id = auth.uid()
+  )
+) with check (
+  exists (
+    select 1 from public.businesses b
+    where b.id = business_id and b.owner_id = auth.uid()
+  )
+);
 
-### 2.3. Sistem Akuntansi
-5. **`Account` (Chart of Accounts)**
-   - **Fungsi:** Daftar kode rekening akuntansi.
-   - **Uniqueness:** Kombinasi `[branchId, code]` harus unik, artinya kode '111' untuk Kas harus unik di dalam cabang tertentu, tidak tercampur dengan cabang lain.
+create policy "accounts_owner_all" on public.accounts
+for all using (
+  exists (
+    select 1
+    from public.branches br
+    join public.businesses b on b.id = br.business_id
+    where br.id = branch_id and b.owner_id = auth.uid()
+  )
+) with check (
+  exists (
+    select 1
+    from public.branches br
+    join public.businesses b on b.id = br.business_id
+    where br.id = branch_id and b.owner_id = auth.uid()
+  )
+);
 
-6. **`JournalEntry`**
-   - **Fungsi:** Merepresentasikan satu dokumen jurnal / *Header* transaksi.
-   - **Kolom Penting:** `entryType` membedakan apakah ini jurnal UMUM, PENYESUAIAN, atau PENUTUP.
+create policy "journal_entries_owner_all" on public.journal_entries
+for all using (
+  exists (
+    select 1
+    from public.branches br
+    join public.businesses b on b.id = br.business_id
+    where br.id = branch_id and b.owner_id = auth.uid()
+  )
+) with check (
+  exists (
+    select 1
+    from public.branches br
+    join public.businesses b on b.id = br.business_id
+    where br.id = branch_id and b.owner_id = auth.uid()
+  )
+);
 
-7. **`JournalLine`**
-   - **Fungsi:** Rincian per baris dari dokumen jurnal (Debit dan Kredit). Harus mematuhi aturan bahwa total `debit` dan `credit` dalam satu `JournalEntry` bersaldo sama (keseimbangan ganda).
+create policy "journal_lines_owner_all" on public.journal_lines
+for all using (
+  exists (
+    select 1
+    from public.journal_entries je
+    join public.branches br on br.id = je.branch_id
+    join public.businesses b on b.id = br.business_id
+    where je.id = entry_id and b.owner_id = auth.uid()
+  )
+) with check (
+  exists (
+    select 1
+    from public.journal_entries je
+    join public.branches br on br.id = je.branch_id
+    join public.businesses b on b.id = br.business_id
+    where je.id = entry_id and b.owner_id = auth.uid()
+  )
+);
+```
 
----
+## Compatibility Matrix (Prisma/SQLite -> Supabase/Postgres)
+- `String(cuid)` -> `uuid`
+- `DateTime` -> `timestamptz`
+- `JournalEntry.date` -> `journal_entries.entry_date` (`date`)
+- `Float` (`debit`, `credit`) -> `numeric(18,2)`
+- String domain values -> native enums (`account_type`, `normal_balance`, `entry_type`)
+- `Session` table removed (Supabase Auth JWT/session)
 
-## 3. Database Functions (Skenario Prisma)
-Karena saat ini memakai SQLite + Prisma, logika "Function" atau "Trigger" kompleks di-*handle* di dalam kode aplikasi (Service/Repository tingkat TypeScript), bukan dalam *Stored Procedure*:
-1. **`validateJournalBalance()`**: Fungsi *backend* (di level API/Action) untuk mengecek apakah Total Debit == Total Kredit sebelum jurnal disave ke tabel `JournalLine`.
-2. **`calculateLedgerBalance()`**: Agregasi saldo `(Debit - Kredit) atau (Kredit - Debit)` bergantung dari `normalBalance` tiap akun di API, bukan *database view* untuk saat ini, demi kompatibilitas SQLite-Prisma.
-3. **`syncAccountsToBranch()`**: Fungsi untuk men-*seed* (menyalin) set standar Chart of Accounts saat sebuah `Branch` baru dibuat.
+## Query Contracts Used by App
+- Dashboard owner businesses:
+```sql
+select id, name, type from public.businesses
+where owner_id = auth.uid() and is_active = true
+order by created_at asc;
+```
+- Branch lookup for sync by API key hash:
+```sql
+select id, is_active from public.branches
+where api_key_hash = :sha256_key limit 1;
+```
+- Idempotent journal uniqueness:
+```sql
+select id from public.journal_entries
+where branch_id = :branch_id and reference_no = :reference_no and entry_date = :entry_date;
+```
 
----
+## Migration & Cutover Commands
+- Apply schema: already applied via Supabase MCP migration `init_supabase_uuid_schema_with_rls`
+- Security hardening migration: `fix_set_updated_at_search_path`
+- Data migration script:
+```bash
+cd app
+npm run migrate:sqlite-to-supabase
+```
+Required env:
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `SYNC_API_KEY_PEPPER` (recommended)
+- optional `SQLITE_PATH` (default `./prisma/dev.db`)
 
-## 4. Aturan Wajib (Compliance Rule) & Persiapan Migrasi Supabase
+## Operational Rules
+1. API keys are stored hashed (`api_key_hash`) and only last-4 are readable.
+2. All owner-scoped data access must pass RLS (`auth.uid()`).
+3. Accounting amounts are persisted in `numeric(18,2)` only.
+4. New schema changes must be applied via Supabase migration and reflected in this file.
 
-Berdasarkan `database-rule.md`, berikut adalah pedoman baku yang harus selalu diikuti:
-
-1. **Selalu Update Dokumentasi:** Setiap melakukan `prisma migrate dev` (penambahan tabel, pengubahan tipe data, penambahan field), dokumen `database.md` ini **WAJIB DIPERBARUI**.
-2. **PostgreSQL / Supabase Mindset:** Meskipun menggunakan SQLite saat *development*, hindari fitur yang hanya spesifik ke SQLite. Rancang tabel agar 100% kompatibel dengan PostgreSQL:
-   - *Tipe Data Enums:* SQLite tidak punya *Native Enums*. Oleh karena itu, di Prisma saat ini `type` dan `normalBalance` masih berupa `String`. Saat pindah ke Supabase (PostgreSQL), tipe ini siap diubah menjadi *Enum Database* sebenarnya.
-   - *UUID vs CUID:* Prisma saat ini memakai `@default(cuid())`. Supabase (PostgreSQL) sangat optimal dengan tipe `UUID v4`. Perlu diperhatikan migrasi *Primary Key* nantinya jika diperlukan (mengubah anotasi menjadi `@default(uuid())`).
-   - *Row Level Security (RLS):* Siapkan mental arsitektur data bahwa setiap *query* tabel akuntansi (seperti akun dan jurnal) wajib terikat ke `branchId` dan `userId`. Ketika tabel dipindahkan ke Supabase, kebijakan RLS akan diterapkan untuk mengamankan data pengguna satu sama lain secara *Database-Level*. Batasi *over-fetching* di *layer* Prisma saat ini sebagai simulasi RLS.
-   - *Trigger & Computed Column:* Logika perhitungan *Balance* (Saldo) saat ini ada di aplikasi. Di Supabase nanti, ini bisa dioptimalkan menggunakan *PostgreSQL View* atau *Stored Procedure*. Selalu catat logika kompleks (seperti kalkulasi mutasi buku besar) agar gampang dipindahkan menjadi *SQL Function* saat *deployment* Supabase.

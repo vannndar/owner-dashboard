@@ -77,7 +77,10 @@ export function DashboardChart({
               borderRadius: "10px",
               color: "var(--text-strong)",
             }}
-            formatter={(val: number) => [`Rp ${new Intl.NumberFormat("id-ID").format(val)}`, ""]}
+            formatter={(val: number | undefined) => [
+              `Rp ${new Intl.NumberFormat("id-ID").format(val ?? 0)}`,
+              "",
+            ]}
           />
           <Legend wrapperStyle={{ fontSize: "12px", color: "var(--text-muted)" }} />
           <Bar dataKey="Pendapatan" fill="var(--success)" radius={[6, 6, 0, 0]} />

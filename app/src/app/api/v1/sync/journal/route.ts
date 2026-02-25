@@ -1,121 +1,167 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-
-/**
- * POST /api/v1/sync/journal
- * Menerima data journalentry dari aplikasi eksternal
- * Header: X-API-Key: {branch_api_key}
- */
-export async function POST(req: NextRequest) {
-    const apiKey = req.headers.get("X-API-Key");
-
-    if (!apiKey) {
-        return NextResponse.json({ error: "Missing X-API-Key header" }, { status: 401 });
-    }
-
-    // Cari branch berdasarkan API Key
-    const branch = await prisma.branch.findUnique({ where: { apiKey } });
-    if (!branch || !branch.isActive) {
-        return NextResponse.json({ error: "Invalid or inactive API Key" }, { status: 403 });
-    }
-
-    let body: { entries: RawEntry[] };
-    try {
-        body = await req.json();
-    } catch {
-        return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-    }
-
-    const { entries } = body;
-    if (!Array.isArray(entries) || entries.length === 0) {
-        return NextResponse.json({ error: "entries must be a non-empty array" }, { status: 400 });
-    }
-
-    const errors: string[] = [];
-    let synced = 0;
-
-    for (const entry of entries) {
-        // Validasi debit = kredit
-        const totalDebit = entry.lines.reduce((s: number, l: RawLine) => s + (l.debit ?? 0), 0);
-        const totalCredit = entry.lines.reduce((s: number, l: RawLine) => s + (l.credit ?? 0), 0);
-        if (Math.abs(totalDebit - totalCredit) > 0.01) {
-            errors.push(`${entry.reference_no}: total debit (${totalDebit}) ≠ kredit (${totalCredit})`);
-            continue;
-        }
-
-        try {
-            const entryDate = new Date(entry.date);
-
-            // Upsert: update jika sudah ada, insert jika belum
-            const existing = await prisma.journalEntry.findFirst({
-                where: {
-                    branchId: branch.id,
-                    referenceNo: entry.reference_no,
-                    date: entryDate,
-                },
-            });
-
-            if (existing) {
-                // Delete old lines and re-insert
-                await prisma.journalLine.deleteMany({ where: { entryId: existing.id } });
-                await prisma.journalEntry.update({
-                    where: { id: existing.id },
-                    data: {
-                        entryType: entry.entry_type ?? "UMUM",
-                        description: entry.description ?? null,
-                        updatedAt: new Date(),
-                        lines: {
-                            create: entry.lines.map((l: RawLine) => ({
-                                accountCode: l.account_code,
-                                accountName: l.account_name,
-                                ref: l.ref ?? l.account_code,
-                                debit: l.debit ?? 0,
-                                credit: l.credit ?? 0,
-                            })),
-                        },
-                    },
-                });
-            } else {
-                await prisma.journalEntry.create({
-                    data: {
-                        branchId: branch.id,
-                        date: entryDate,
-                        referenceNo: entry.reference_no,
-                        entryType: entry.entry_type ?? "UMUM",
-                        description: entry.description ?? null,
-                        lines: {
-                            create: entry.lines.map((l: RawLine) => ({
-                                accountCode: l.account_code,
-                                accountName: l.account_name,
-                                ref: l.ref ?? l.account_code,
-                                debit: l.debit ?? 0,
-                                credit: l.credit ?? 0,
-                            })),
-                        },
-                    },
-                });
-            }
-            synced++;
-        } catch (err) {
-            errors.push(`${entry.reference_no}: ${String(err)}`);
-        }
-    }
-
-    return NextResponse.json({ success: true, synced, errors });
-}
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { hashApiKey } from "@/lib/security/api-key";
+import { enforceRateLimit } from "@/lib/security/rate-limit";
+import type { Enums } from "@/lib/supabase/types";
 
 interface RawLine {
-    account_code: string;
-    account_name: string;
-    ref?: string;
-    debit?: number;
-    credit?: number;
+  account_code: string;
+  account_name: string;
+  ref?: string;
+  debit?: number;
+  credit?: number;
 }
 
 interface RawEntry {
-    date: string;
-    reference_no: string;
-    entry_type?: string;
-    description?: string;
-    lines: RawLine[];
+  date: string;
+  reference_no: string;
+  entry_type?: Enums<"entry_type">;
+  description?: string;
+  lines: RawLine[];
 }
+
+function normalizeDate(value: string): string {
+  return value.slice(0, 10);
+}
+
+export async function POST(req: NextRequest) {
+  const rawApiKey = req.headers.get("X-API-Key");
+  if (!rawApiKey) {
+    return NextResponse.json({ error: "Missing X-API-Key header" }, { status: 401 });
+  }
+
+  const keyHash = hashApiKey(rawApiKey);
+  if (!enforceRateLimit(`sync-journal:${keyHash}`, 120, 60_000)) {
+    return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
+  }
+
+  const supabase = createSupabaseAdminClient();
+
+  const { data: branch, error: branchError } = await supabase
+    .from("branches")
+    .select("id,is_active")
+    .eq("api_key_hash", keyHash)
+    .maybeSingle();
+
+  if (branchError) return NextResponse.json({ error: branchError.message }, { status: 400 });
+  if (!branch || !branch.is_active) {
+    return NextResponse.json({ error: "Invalid or inactive API Key" }, { status: 403 });
+  }
+
+  let body: { entries: RawEntry[] };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const { entries } = body;
+  if (!Array.isArray(entries) || entries.length === 0) {
+    return NextResponse.json({ error: "entries must be a non-empty array" }, { status: 400 });
+  }
+
+  const errors: string[] = [];
+  let synced = 0;
+
+  for (const entry of entries) {
+    const totalDebit = entry.lines.reduce((sum, line) => sum + (line.debit ?? 0), 0);
+    const totalCredit = entry.lines.reduce((sum, line) => sum + (line.credit ?? 0), 0);
+
+    if (Math.abs(totalDebit - totalCredit) > 0.01) {
+      errors.push(`${entry.reference_no}: total debit (${totalDebit}) != kredit (${totalCredit})`);
+      continue;
+    }
+
+    const entryDate = normalizeDate(entry.date);
+
+    const { data: existing, error: findError } = await supabase
+      .from("journal_entries")
+      .select("id")
+      .eq("branch_id", branch.id)
+      .eq("reference_no", entry.reference_no)
+      .eq("entry_date", entryDate)
+      .maybeSingle();
+
+    if (findError) {
+      errors.push(`${entry.reference_no}: ${findError.message}`);
+      continue;
+    }
+
+    let entryId = existing?.id;
+
+    if (existing) {
+      const { error: updateError } = await supabase
+        .from("journal_entries")
+        .update({
+          entry_type: entry.entry_type ?? "UMUM",
+          description: entry.description ?? null,
+        })
+        .eq("id", existing.id);
+
+      if (updateError) {
+        errors.push(`${entry.reference_no}: ${updateError.message}`);
+        continue;
+      }
+
+      const { error: deleteError } = await supabase
+        .from("journal_lines")
+        .delete()
+        .eq("entry_id", existing.id);
+
+      if (deleteError) {
+        errors.push(`${entry.reference_no}: ${deleteError.message}`);
+        continue;
+      }
+    } else {
+      const { data: created, error: createError } = await supabase
+        .from("journal_entries")
+        .insert({
+          branch_id: branch.id,
+          entry_date: entryDate,
+          reference_no: entry.reference_no,
+          entry_type: entry.entry_type ?? "UMUM",
+          description: entry.description ?? null,
+        })
+        .select("id")
+        .single();
+
+      if (createError || !created) {
+        errors.push(`${entry.reference_no}: ${createError?.message ?? "Failed to create entry"}`);
+        continue;
+      }
+
+      entryId = created.id;
+    }
+
+    const { error: lineInsertError } = await supabase.from("journal_lines").insert(
+      entry.lines.map((line) => ({
+        entry_id: entryId as string,
+        account_code: line.account_code,
+        account_name: line.account_name,
+        ref: line.ref ?? line.account_code,
+        debit: line.debit ?? 0,
+        credit: line.credit ?? 0,
+      }))
+    );
+
+    if (lineInsertError) {
+      errors.push(`${entry.reference_no}: ${lineInsertError.message}`);
+      continue;
+    }
+
+    synced += 1;
+  }
+
+  console.info(
+    JSON.stringify({
+      route: "/api/v1/sync/journal",
+      branchId: branch.id,
+      synced,
+      errors: errors.length,
+      timestamp: new Date().toISOString(),
+    })
+  );
+
+  return NextResponse.json({ success: true, synced, errors });
+}
+

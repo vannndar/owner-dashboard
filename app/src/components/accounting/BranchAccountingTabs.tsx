@@ -43,7 +43,7 @@ interface LedgerAccount {
 interface Account {
     code: string;
     name: string;
-    type: string;
+    type: "ASET" | "LIABILITAS" | "EKUITAS" | "PENDAPATAN" | "BEBAN" | "KONTRA_ASET";
     normalBalance: string;
 }
 

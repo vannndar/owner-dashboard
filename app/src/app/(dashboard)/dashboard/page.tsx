@@ -1,5 +1,3 @@
-import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import {
@@ -18,39 +16,139 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
 import { DataPanel } from "@/components/ui/DataPanel";
 import { Badge } from "@/components/ui/badge";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireAuthenticatedUser } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
+function toNumber(value: number | string): number {
+  return typeof value === "number" ? value : Number(value);
+}
+
 async function getOwnerStats(userId: string) {
-  const businesses = await prisma.business.findMany({
-    where: { ownerId: userId, isActive: true },
-    include: {
-      branches: {
-        where: { isActive: true },
-        include: {
-          accounts: true,
-          journalEntries: {
-            include: { lines: true },
-          },
-        },
-      },
-    },
-    orderBy: { createdAt: "asc" },
-  });
+  const supabase = await createSupabaseServerClient();
+
+  const { data: businesses, error: businessError } = await supabase
+    .from("businesses")
+    .select("id,name,type")
+    .eq("owner_id", userId)
+    .eq("is_active", true)
+    .order("created_at", { ascending: true });
+
+  if (businessError) throw businessError;
+  if (!businesses || businesses.length === 0) {
+    return {
+      businesses: [] as {
+        id: string;
+        name: string;
+        type: string;
+        branchCount: number;
+        revenue: number;
+        expense: number;
+        netIncome: number;
+      }[],
+      totalRevenue: 0,
+      totalExpense: 0,
+      totalNetIncome: 0,
+      totalBranches: 0,
+      bizCount: 0,
+    };
+  }
+
+  const businessIds = businesses.map((biz) => biz.id);
+
+  const { data: branches, error: branchError } = await supabase
+    .from("branches")
+    .select("id,business_id,is_active")
+    .in("business_id", businessIds)
+    .eq("is_active", true);
+
+  if (branchError) throw branchError;
+  const branchIds = (branches ?? []).map((branch) => branch.id);
+
+  const { data: accounts, error: accountError } = branchIds.length
+    ? await supabase
+        .from("accounts")
+        .select("branch_id,code,name,type,normal_balance")
+        .in("branch_id", branchIds)
+    : { data: [], error: null };
+
+  if (accountError) throw accountError;
+
+  const { data: entries, error: entryError } = branchIds.length
+    ? await supabase
+        .from("journal_entries")
+        .select("id,branch_id,entry_date,entry_type")
+        .in("branch_id", branchIds)
+    : { data: [], error: null };
+
+  if (entryError) throw entryError;
+
+  const entryIds = (entries ?? []).map((entry) => entry.id);
+
+  const { data: lines, error: lineError } = entryIds.length
+    ? await supabase
+        .from("journal_lines")
+        .select("entry_id,account_code,account_name,debit,credit")
+        .in("entry_id", entryIds)
+    : { data: [], error: null };
+
+  if (lineError) throw lineError;
+
+  const linesByEntryId = new Map<string, typeof lines>();
+  for (const line of lines ?? []) {
+    const current = linesByEntryId.get(line.entry_id) ?? [];
+    current.push(line);
+    linesByEntryId.set(line.entry_id, current);
+  }
+
+  const entriesByBranchId = new Map<string, typeof entries>();
+  for (const entry of entries ?? []) {
+    const current = entriesByBranchId.get(entry.branch_id) ?? [];
+    current.push(entry);
+    entriesByBranchId.set(entry.branch_id, current);
+  }
+
+  const accountsByBranchId = new Map<string, typeof accounts>();
+  for (const account of accounts ?? []) {
+    const current = accountsByBranchId.get(account.branch_id) ?? [];
+    current.push(account);
+    accountsByBranchId.set(account.branch_id, current);
+  }
 
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
   const businessStats = businesses.map((biz) => {
+    const bizBranches = (branches ?? []).filter((branch) => branch.business_id === biz.id);
+
     let totalRevenue = 0;
     let totalExpense = 0;
 
-    for (const branch of biz.branches) {
-      const thisMonthLines = branch.journalEntries
-        .filter((e) => new Date(e.date) >= startOfMonth)
-        .filter((e) => e.entryType === "UMUM" || e.entryType === "PENYESUAIAN")
-        .flatMap((e) => e.lines.map((l) => ({ ...l, entry: e })));
-      const monthBalances = aggregateAccountBalances(thisMonthLines, branch.accounts);
+    for (const branch of bizBranches) {
+      const branchAccounts = (accountsByBranchId.get(branch.id) ?? []).map((account) => ({
+        code: account.code,
+        name: account.name,
+        type: account.type,
+        normalBalance: account.normal_balance,
+      }));
+
+      const branchEntries = entriesByBranchId.get(branch.id) ?? [];
+
+      const thisMonthLines = branchEntries
+        .filter((entry) => new Date(entry.entry_date) >= startOfMonth)
+        .filter((entry) => entry.entry_type === "UMUM" || entry.entry_type === "PENYESUAIAN")
+        .flatMap((entry) =>
+          (linesByEntryId.get(entry.id) ?? []).map((line) => ({
+            accountCode: line.account_code,
+            accountName: line.account_name,
+            debit: toNumber(line.debit),
+            credit: toNumber(line.credit),
+            entry: { entryType: entry.entry_type },
+          }))
+        );
+
+      const monthBalances = aggregateAccountBalances(thisMonthLines, branchAccounts);
       const stmt = calculateIncomeStatement(monthBalances);
       totalRevenue += stmt.totalRevenue;
       totalExpense += stmt.totalExpense;
@@ -60,7 +158,7 @@ async function getOwnerStats(userId: string) {
       id: biz.id,
       name: biz.name,
       type: biz.type,
-      branchCount: biz.branches.length,
+      branchCount: bizBranches.length,
       revenue: totalRevenue,
       expense: totalExpense,
       netIncome: totalRevenue - totalExpense,
@@ -83,10 +181,10 @@ async function getOwnerStats(userId: string) {
 }
 
 export default async function DashboardPage() {
-  const session = await auth();
-  if (!session?.user?.id) redirect("/login");
+  const user = await requireAuthenticatedUser();
+  if (!user.id) redirect("/login");
 
-  const stats = await getOwnerStats(session.user.id);
+  const stats = await getOwnerStats(user.id);
   const now = new Date();
   const monthLabel = now.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
 
@@ -188,3 +286,4 @@ export default async function DashboardPage() {
     </div>
   );
 }
+

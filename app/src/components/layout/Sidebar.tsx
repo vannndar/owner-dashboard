@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { signOut } from "next-auth/react";
+import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
   Building2,
@@ -13,6 +12,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -26,6 +26,14 @@ interface SidebarProps {
 
 export function Sidebar({ user }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
+
+  const handleSignOut = async () => {
+    const supabase = createSupabaseBrowserClient();
+    await supabase.auth.signOut();
+    router.push("/login");
+    router.refresh();
+  };
 
   return (
     <aside className="surface-1 fixed inset-y-3 left-3 z-30 hidden w-[280px] flex-col border border-[var(--sidebar-border)] lg:flex">
@@ -76,7 +84,7 @@ export function Sidebar({ user }: SidebarProps) {
           <ThemeToggle />
         </div>
         <button
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={handleSignOut}
           className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-[var(--text-muted)] transition-colors hover:bg-[color:oklch(from_var(--danger)_l_c_h_/0.1)] hover:text-[var(--danger)]"
         >
           <LogOut className="h-4 w-4" />
@@ -86,3 +94,4 @@ export function Sidebar({ user }: SidebarProps) {
     </aside>
   );
 }
+

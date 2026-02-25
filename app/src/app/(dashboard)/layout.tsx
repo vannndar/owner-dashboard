@@ -1,10 +1,10 @@
-import { auth } from "@/lib/auth";
-import { redirect } from "next/navigation";
+import { requireAuthenticatedUser } from "@/lib/server/auth";
 import { AppShell } from "@/components/layout/AppShell";
 
-export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-    const session = await auth();
-    if (!session) redirect("/login");
+export const dynamic = "force-dynamic";
 
-    return <AppShell user={session.user}>{children}</AppShell>;
+export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const user = await requireAuthenticatedUser();
+  return <AppShell user={user}>{children}</AppShell>;
 }
+

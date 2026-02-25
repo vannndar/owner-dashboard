@@ -1,30 +1,45 @@
-import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { Key, Building2, MapPin } from "lucide-react";
-import { CopyButton } from "@/components/settings/CopyButton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PanelCard } from "@/components/ui/PanelCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ToneText } from "@/components/ui/ToneText";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireAuthenticatedUser } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const session = await auth();
-  if (!session?.user?.id) redirect("/login");
+  const user = await requireAuthenticatedUser();
+  if (!user.id) redirect("/login");
 
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    include: {
-      businesses: {
-        include: { branches: { orderBy: { createdAt: "asc" } } },
-        orderBy: { createdAt: "asc" },
-      },
-    },
-  });
+  const supabase = await createSupabaseServerClient();
 
-  if (!user) redirect("/login");
+  const { data: businesses, error: businessError } = await supabase
+    .from("businesses")
+    .select("id,name,type,created_at")
+    .eq("owner_id", user.id)
+    .order("created_at", { ascending: true });
+
+  if (businessError) throw businessError;
+
+  const businessIds = (businesses ?? []).map((biz) => biz.id);
+  const { data: branches, error: branchError } = businessIds.length
+    ? await supabase
+        .from("branches")
+        .select("id,name,business_id,api_key_last4,created_at")
+        .in("business_id", businessIds)
+        .order("created_at", { ascending: true })
+    : { data: [], error: null };
+
+  if (branchError) throw branchError;
+
+  const branchesByBusinessId = new Map<string, typeof branches>();
+  for (const branch of branches ?? []) {
+    const current = branchesByBusinessId.get(branch.business_id) ?? [];
+    current.push(branch);
+    branchesByBusinessId.set(branch.business_id, current);
+  }
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -33,7 +48,7 @@ export default async function SettingsPage() {
       <PanelCard className="p-5">
         <div className="mb-4 flex items-center gap-4">
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--brand)] text-xl font-bold text-white">
-            {user.name.charAt(0).toUpperCase()}
+            {user.name?.charAt(0).toUpperCase() ?? "O"}
           </div>
           <div>
             <p className="font-semibold text-[var(--text-strong)]">{user.name}</p>
@@ -44,9 +59,9 @@ export default async function SettingsPage() {
         </div>
         <div className="grid grid-cols-3 gap-3">
           {[
-            { label: "Total Bisnis", val: user.businesses.length },
-            { label: "Total Cabang", val: user.businesses.reduce((s, b) => s + b.branches.length, 0) },
-            { label: "Auth", val: "Email/Password" },
+            { label: "Total Bisnis", val: businesses?.length ?? 0 },
+            { label: "Total Cabang", val: (businesses ?? []).reduce((sum, biz) => sum + (branchesByBusinessId.get(biz.id)?.length ?? 0), 0) },
+            { label: "Auth", val: "Supabase Auth" },
           ].map((stat) => (
             <div key={stat.label} className="surface-2 border border-[var(--border)] p-3 text-center">
               <ToneText as="p" className="text-xs">
@@ -64,44 +79,45 @@ export default async function SettingsPage() {
             <Key className="h-4 w-4 text-[var(--brand)]" /> API Key Management
           </p>
           <ToneText as="p" className="text-xs">
-            Gunakan API Key ini di aplikasi kasir/operasional untuk push data ke dashboard.
-            Header:{" "}
-            <code className="rounded bg-[var(--bg-elev-2)] px-1 text-[var(--brand)]">X-API-Key: YOUR_KEY</code>
+            API key disimpan dalam bentuk hash untuk keamanan. Hanya 4 karakter terakhir yang ditampilkan.
+            Header: <code className="rounded bg-[var(--bg-elev-2)] px-1 text-[var(--brand)]">X-API-Key: YOUR_KEY</code>
           </ToneText>
         </div>
 
         <div className="space-y-4">
-          {user.businesses.map((biz) => (
-            <div key={biz.id}>
-              <div className="mb-2 flex items-center gap-2">
-                <Building2 className="h-3.5 w-3.5 text-[var(--brand)]" />
-                <p className="text-sm font-medium text-[var(--text-strong)]">{biz.name}</p>
-                <StatusBadge size="sm">{biz.type}</StatusBadge>
-              </div>
+          {(businesses ?? []).map((biz) => {
+            const bizBranches = branchesByBusinessId.get(biz.id) ?? [];
+            return (
+              <div key={biz.id}>
+                <div className="mb-2 flex items-center gap-2">
+                  <Building2 className="h-3.5 w-3.5 text-[var(--brand)]" />
+                  <p className="text-sm font-medium text-[var(--text-strong)]">{biz.name}</p>
+                  <StatusBadge size="sm">{biz.type}</StatusBadge>
+                </div>
 
-              <div className="space-y-2 pl-5">
-                {biz.branches.length === 0 ? (
-                  <ToneText as="p" className="text-xs italic">
-                    Belum ada cabang
-                  </ToneText>
-                ) : (
-                  biz.branches.map((branch) => (
-                    <div
-                      key={branch.id}
-                      className="surface-2 flex items-center gap-3 border border-[var(--border)] px-3 py-2.5"
-                    >
-                      <MapPin className="h-3.5 w-3.5 flex-shrink-0 text-[var(--text-muted)]" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-medium text-[var(--text-strong)]">{branch.name}</p>
-                        <code className="break-all font-mono text-[11px] text-[var(--brand)]">{branch.apiKey}</code>
+                <div className="space-y-2 pl-5">
+                  {bizBranches.length === 0 ? (
+                    <ToneText as="p" className="text-xs italic">
+                      Belum ada cabang
+                    </ToneText>
+                  ) : (
+                    bizBranches.map((branch) => (
+                      <div
+                        key={branch.id}
+                        className="surface-2 flex items-center gap-3 border border-[var(--border)] px-3 py-2.5"
+                      >
+                        <MapPin className="h-3.5 w-3.5 flex-shrink-0 text-[var(--text-muted)]" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium text-[var(--text-strong)]">{branch.name}</p>
+                          <code className="break-all font-mono text-[11px] text-[var(--brand)]">••••••••{branch.api_key_last4}</code>
+                        </div>
                       </div>
-                      <CopyButton text={branch.apiKey} />
-                    </div>
-                  ))
-                )}
+                    ))
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </PanelCard>
 
@@ -131,3 +147,4 @@ export default async function SettingsPage() {
     </div>
   );
 }
+

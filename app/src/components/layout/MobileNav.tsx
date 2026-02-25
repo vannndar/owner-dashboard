@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { signOut } from "next-auth/react";
+import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
   Building2,
@@ -12,6 +11,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -26,6 +26,14 @@ interface MobileNavProps {
 
 export function MobileNav({ user, bottom }: MobileNavProps) {
   const pathname = usePathname();
+  const router = useRouter();
+
+  const handleSignOut = async () => {
+    const supabase = createSupabaseBrowserClient();
+    await supabase.auth.signOut();
+    router.push("/login");
+    router.refresh();
+  };
 
   if (bottom) {
     return (
@@ -68,7 +76,7 @@ export function MobileNav({ user, bottom }: MobileNavProps) {
       <div className="flex items-center gap-1">
         <ThemeToggle />
         <button
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={handleSignOut}
           className="rounded-lg p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[color:oklch(from_var(--danger)_l_c_h_/0.1)] hover:text-[var(--danger)]"
           aria-label="Keluar"
         >
@@ -78,3 +86,4 @@ export function MobileNav({ user, bottom }: MobileNavProps) {
     </header>
   );
 }
+

@@ -1,28 +1,70 @@
-import { auth } from "@/lib/auth";
-import { NextResponse } from "next/server";
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import { getSupabaseEnv } from "@/lib/supabase/env";
 
-export default auth((req) => {
-    const { nextUrl } = req;
-    const isLoggedIn = !!req.auth;
-    const isAuthPage = nextUrl.pathname === "/login";
-    const isApiSync = nextUrl.pathname.startsWith("/api/v1/sync");
+export async function middleware(request: NextRequest) {
+  const response = NextResponse.next({
+    request: {
+      headers: request.headers,
+    },
+  });
 
-    // API sync routes: no session needed (uses API Key auth)
-    if (isApiSync) return NextResponse.next();
+  let env: ReturnType<typeof getSupabaseEnv>;
+  try {
+    env = getSupabaseEnv();
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Missing Supabase environment variables";
+    return new NextResponse(message, { status: 500 });
+  }
 
-    // If not logged in and not on auth page → redirect to login
-    if (!isLoggedIn && !isAuthPage) {
-        return NextResponse.redirect(new URL("/login", nextUrl));
+  const supabase = createServerClient(
+    env.url,
+    env.anonKey,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          for (const { name, value, options } of cookiesToSet) {
+            request.cookies.set(name, value);
+            response.cookies.set(name, value, options);
+          }
+        },
+      },
     }
+  );
 
-    // If logged in and on auth page → redirect to dashboard
-    if (isLoggedIn && isAuthPage) {
-        return NextResponse.redirect(new URL("/dashboard", nextUrl));
-    }
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
-    return NextResponse.next();
-});
+  const { pathname } = request.nextUrl;
+  const isLoggedIn = Boolean(user);
+  const isAuthPage = pathname === "/login" || pathname.startsWith("/auth/");
+  const isApiSync = pathname.startsWith("/api/v1/sync");
+
+  if (isApiSync) return response;
+
+  if (!isLoggedIn && !isAuthPage) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    return NextResponse.redirect(url);
+  }
+
+  if (isLoggedIn && pathname === "/login") {
+    const url = request.nextUrl.clone();
+    url.pathname = "/dashboard";
+    return NextResponse.redirect(url);
+  }
+
+  return response;
+}
 
 export const config = {
-    matcher: ["/((?!api/auth|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };
+

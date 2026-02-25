@@ -1,39 +1,71 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { hashApiKey } from "@/lib/security/api-key";
+import { enforceRateLimit } from "@/lib/security/rate-limit";
+import type { Enums } from "@/lib/supabase/types";
 
-/**
- * POST /api/v1/sync/accounts
- * Sinkronisasi Chart of Accounts dari aplikasi eksternal
- */
 export async function POST(req: NextRequest) {
-    const apiKey = req.headers.get("X-API-Key");
-    if (!apiKey) return NextResponse.json({ error: "Missing X-API-Key" }, { status: 401 });
+  const rawApiKey = req.headers.get("X-API-Key");
+  if (!rawApiKey) return NextResponse.json({ error: "Missing X-API-Key" }, { status: 401 });
 
-    const branch = await prisma.branch.findUnique({ where: { apiKey } });
-    if (!branch || !branch.isActive) {
-        return NextResponse.json({ error: "Invalid or inactive API Key" }, { status: 403 });
+  const keyHash = hashApiKey(rawApiKey);
+  if (!enforceRateLimit(`sync-accounts:${keyHash}`, 120, 60_000)) {
+    return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
+  }
+
+  const supabase = createSupabaseAdminClient();
+  const { data: branch, error: branchError } = await supabase
+    .from("branches")
+    .select("id,is_active")
+    .eq("api_key_hash", keyHash)
+    .maybeSingle();
+
+  if (branchError) return NextResponse.json({ error: branchError.message }, { status: 400 });
+  if (!branch || !branch.is_active) {
+    return NextResponse.json({ error: "Invalid or inactive API Key" }, { status: 403 });
+  }
+
+  const { accounts } = await req.json();
+  if (!Array.isArray(accounts)) {
+    return NextResponse.json({ error: "accounts must be an array" }, { status: 400 });
+  }
+
+  let synced = 0;
+  for (const acc of accounts as {
+    code: string;
+    name: string;
+    type: Enums<"account_type">;
+    normal_balance: Enums<"normal_balance">;
+  }[]) {
+    const { error } = await supabase.from("accounts").upsert(
+      {
+        branch_id: branch.id,
+        code: acc.code,
+        name: acc.name,
+        type: acc.type,
+        normal_balance: acc.normal_balance,
+      },
+      {
+        onConflict: "branch_id,code",
+      }
+    );
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    const { accounts } = await req.json();
-    if (!Array.isArray(accounts)) {
-        return NextResponse.json({ error: "accounts must be an array" }, { status: 400 });
-    }
+    synced += 1;
+  }
 
-    let synced = 0;
-    for (const acc of accounts) {
-        await prisma.account.upsert({
-            where: { branchId_code: { branchId: branch.id, code: acc.code } },
-            update: { name: acc.name, type: acc.type, normalBalance: acc.normal_balance },
-            create: {
-                branchId: branch.id,
-                code: acc.code,
-                name: acc.name,
-                type: acc.type,
-                normalBalance: acc.normal_balance,
-            },
-        });
-        synced++;
-    }
+  console.info(
+    JSON.stringify({
+      route: "/api/v1/sync/accounts",
+      branchId: branch.id,
+      synced,
+      timestamp: new Date().toISOString(),
+    })
+  );
 
-    return NextResponse.json({ success: true, synced });
+  return NextResponse.json({ success: true, synced });
 }
+

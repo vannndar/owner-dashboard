@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { signIn } from "next-auth/react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { BarChart3, Loader2 } from "lucide-react";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { ToneText } from "@/components/ui/ToneText";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -22,18 +23,17 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
 
-    const res = await signIn("credentials", {
-      email,
-      password,
-      redirect: false,
-    });
+    const supabase = createSupabaseBrowserClient();
+    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
 
-    if (res?.error) {
+    if (signInError) {
       setError("Email atau password salah");
       setLoading(false);
-    } else {
-      router.push("/dashboard");
+      return;
     }
+
+    router.push("/dashboard");
+    router.refresh();
   };
 
   return (
@@ -102,6 +102,9 @@ export default function LoginPage() {
                   "Masuk"
                 )}
               </ActionButton>
+              <Link href="/auth/forgot-password" className="block text-center text-sm text-[var(--brand)] hover:underline">
+                Lupa password?
+              </Link>
             </form>
           </CardContent>
         </Card>
@@ -109,3 +112,4 @@ export default function LoginPage() {
     </div>
   );
 }
+
