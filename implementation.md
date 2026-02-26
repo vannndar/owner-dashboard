@@ -178,3 +178,15 @@
    - `BalanceSheetView` now paginated by dynamic visible rows.
    - `TrialBalanceTable` switched from fixed page size + table scroll to dynamic pagination without table scroll.
 4. Dashboard tightened to non-scroll layout with bounded recent activity list.
+
+## UI Hotfix (2026-02-26) - Pagination-First for Transactions, Journal, Ledger
+1. Removed extra top sections from branch `journal-entries` and `ledger` pages so table/card components control layout height directly.
+2. Moved journal summary/action controls into table header slot:
+- `Sync`/`Manual` badges and `New Manual Entry` action now render inside `JournalTable` via `JournalEntriesPanel` props.
+3. Kept `transactions`, `journal`, and `ledger` pages in full-height non-scroll wrappers (`h-full min-h-0 overflow-hidden`) so page-level scroll is avoided.
+4. Updated branch workspace layout to fixed viewport workspace container with `overflow-hidden` and `min-h-0` child content, improving consistent dynamic row pagination behavior.
+
+Verification:
+- `npm run lint` passed
+- `npm run test` passed (15 tests)
+- `npm run build` passed

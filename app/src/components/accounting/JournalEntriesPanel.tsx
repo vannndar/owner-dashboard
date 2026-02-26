@@ -8,9 +8,16 @@ import type { BranchJournalEntry } from "@/lib/accounting/branch-workspace";
 interface JournalEntriesPanelProps {
   branchName: string;
   entries: BranchJournalEntry[];
+  actions?: React.ReactNode;
+  summaryBadges?: React.ReactNode;
 }
 
-export function JournalEntriesPanel({ branchName, entries }: JournalEntriesPanelProps) {
+export function JournalEntriesPanel({
+  branchName,
+  entries,
+  actions,
+  summaryBadges,
+}: JournalEntriesPanelProps) {
   const [dateFilter, setDateFilter] = useState<DateFilterState>({ mode: "all" });
 
   return (
@@ -19,6 +26,8 @@ export function JournalEntriesPanel({ branchName, entries }: JournalEntriesPanel
       branchName={branchName}
       dateFilter={dateFilter}
       onDateFilterChange={setDateFilter}
+      actions={actions}
+      summaryBadges={summaryBadges}
       density="compact"
     />
   );

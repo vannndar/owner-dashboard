@@ -65,12 +65,16 @@ export function JournalTable({
   branchName,
   dateFilter,
   onDateFilterChange,
+  actions,
+  summaryBadges,
   density = "comfortable",
 }: {
   entries: JournalEntry[];
   branchName: string;
   dateFilter: DateFilterState;
   onDateFilterChange: (state: DateFilterState) => void;
+  actions?: React.ReactNode;
+  summaryBadges?: React.ReactNode;
   density?: UiDensity;
 }) {
   const [filter, setFilter] = useState<string>("SEMUA");
@@ -138,22 +142,26 @@ export function JournalTable({
   return (
     <Card className="surface-1 flex h-full flex-col overflow-hidden border-[var(--border)]">
       <CardHeader className="flex-shrink-0 pb-2">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h2 className="text-base font-semibold text-[var(--text-strong)]">Jurnal Umum</h2>
             <ToneText as="p" className="mt-0.5 text-xs">
               {branchName} - {bySearch.length} entri
             </ToneText>
+            {summaryBadges ? <div className="mt-1 flex flex-wrap gap-1.5">{summaryBadges}</div> : null}
           </div>
-          <div className="flex flex-wrap gap-2">
-            {filters.map((entryType) => (
-              <FilterPill
-                key={entryType}
-                label={entryType === "SEMUA" ? "Semua" : ENTRY_TYPE_LABELS[entryType]}
-                active={filter === entryType}
-                onClick={() => setFilter(entryType)}
-              />
-            ))}
+          <div className="flex flex-col items-start gap-2 sm:items-end">
+            {actions ? <div>{actions}</div> : null}
+            <div className="flex flex-wrap gap-2">
+              {filters.map((entryType) => (
+                <FilterPill
+                  key={entryType}
+                  label={entryType === "SEMUA" ? "Semua" : ENTRY_TYPE_LABELS[entryType]}
+                  active={filter === entryType}
+                  onClick={() => setFilter(entryType)}
+                />
+              ))}
+            </div>
           </div>
         </div>
         <div className="mt-2 space-y-2">

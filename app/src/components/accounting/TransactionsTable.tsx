@@ -9,11 +9,12 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useDynamicPagination } from "@/components/accounting/useDynamicPagination";
 import { downloadCsv, downloadSimplePdf } from "@/lib/accounting/export";
 import { formatIDRFull } from "@/lib/accounting/ledger";
-import type { BranchTransaction, TransactionKind } from "@/lib/accounting/transactions";
+import type { BranchTransaction, TransactionKind, TransactionSummary } from "@/lib/accounting/transactions";
 
 interface TransactionsTableProps {
   transactions: BranchTransaction[];
   branchName: string;
+  summary: TransactionSummary;
 }
 
 const kindOptions: Array<{ value: "ALL" | TransactionKind; label: string }> = [
@@ -29,7 +30,7 @@ const sourceOptions = [
   { value: "MANUAL", label: "Manual" },
 ] as const;
 
-export function TransactionsTable({ transactions, branchName }: TransactionsTableProps) {
+export function TransactionsTable({ transactions, branchName, summary }: TransactionsTableProps) {
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<"ALL" | TransactionKind>("ALL");
   const [source, setSource] = useState<"ALL" | "SYNC" | "MANUAL">("ALL");
@@ -106,6 +107,17 @@ export function TransactionsTable({ transactions, branchName }: TransactionsTabl
             <ToneText as="p" className="mt-0.5 text-xs">
               {branchName} - {filtered.length} transaksi
             </ToneText>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              <StatusBadge tone="positive" size="sm">
+                Inflow Rp {formatIDRFull(summary.totalInflow)}
+              </StatusBadge>
+              <StatusBadge tone="negative" size="sm">
+                Outflow Rp {formatIDRFull(summary.totalOutflow)}
+              </StatusBadge>
+              <StatusBadge tone={summary.netFlow >= 0 ? "info" : "warning"} size="sm">
+                Net {summary.netFlow >= 0 ? "+" : "-"}Rp {formatIDRFull(Math.abs(summary.netFlow))}
+              </StatusBadge>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button
