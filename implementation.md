@@ -98,3 +98,83 @@
 - External sync contracts are unchanged:
   - `POST /api/v1/sync/journal`
   - `POST /api/v1/sync/accounts`
+
+## Latest Update (2026-02-25) - Phase 1 Branch Workspace
+1. Branch workspace routing and navigation
+- Added dedicated branch accounting routes:
+  - `/businesses/[id]/branches/[branchId]/dashboard`
+  - `/businesses/[id]/branches/[branchId]/transactions`
+  - `/businesses/[id]/branches/[branchId]/journal-entries`
+  - `/businesses/[id]/branches/[branchId]/chart-of-accounts`
+  - `/businesses/[id]/branches/[branchId]/reports`
+- Added branch workspace layout + local module navigation:
+  - `src/app/(dashboard)/businesses/[id]/branches/[branchId]/layout.tsx`
+  - `src/components/accounting/BranchWorkspaceHeader.tsx`
+  - `src/components/accounting/BranchWorkspaceNav.tsx`
+- Branch root route now redirects to workspace dashboard:
+  - `src/app/(dashboard)/businesses/[id]/branches/[branchId]/page.tsx`
+
+2. Sync-first + manual adjustments architecture
+- Added journal entry source model (`SYNC` / `MANUAL`) and manual creator tracking.
+- Added manual journal server action (branch-scoped):
+  - `createManualJournalEntryAction` in `.../journal-entries/actions.ts`
+- Added manual journal validation:
+  - `src/lib/validation/manual-journal.ts`
+- Manual UI posting is restricted to `PENYESUAIAN` and `PENUTUP`:
+  - `src/components/accounting/ManualJournalEntryDialog.tsx`
+- Sync journal endpoint now:
+  - always writes `source='SYNC'`
+  - only updates existing sync-origin entries
+  - returns `409 MANUAL_ENTRY_CONFLICT` for reference collisions against manual-origin entries
+
+3. New derived accounting views
+- Added branch workspace shared loaders/services:
+  - `src/lib/accounting/branch-workspace.ts`
+- Added derived transactions read-model from journal UMUM:
+  - `src/lib/accounting/transactions.ts`
+  - `src/components/accounting/TransactionsTable.tsx`
+- Added reports workspace with period switching and exports:
+  - `src/app/(dashboard)/businesses/[id]/branches/[branchId]/reports/page.tsx`
+  - `src/components/accounting/ReportExportButtons.tsx`
+
+4. Quality and verification
+- Added tests:
+  - `src/lib/validation/manual-journal.test.ts`
+  - `src/lib/accounting/transactions.test.ts`
+  - `src/lib/accounting/sync-policy.test.ts`
+- Existing tests retained.
+- Verification after implementation:
+  - `npm run lint` passed
+  - `npm run test` passed (15 tests)
+  - `npm run build` passed
+
+## Fix Update (2026-02-25) - Workspace Table and Feature Parity
+1. Restored accounting feature parity
+- Added dedicated Buku Besar route:
+  - `/businesses/[id]/branches/[branchId]/ledger`
+- Added branch workspace nav item for Buku Besar.
+- Revalidation paths updated to include `/ledger` across sync + server actions.
+
+2. Fixed dynamic table row rendering
+- Branch workspace layout now uses full viewport height with `min-h-0` containers so table bodies get correct remaining height.
+- Updated table pages (`transactions`, `journal-entries`, `chart-of-accounts`, `reports`) to flex/full-height structure.
+- Fixed dynamic pagination config where header height was subtracted twice for body-only containers (`headerHeight: 0`).
+
+3. Journal rule safeguard
+- Accounting flow still keeps journal as source of truth.
+- No removal of journal semantics from `journal.md`; manual posting remains limited to adjustment/closing entries.
+
+## UI Hotfix (2026-02-25) - Scroll and Report Visibility
+1. Removed fixed branch workspace viewport class that caused bottom gap and clipped content.
+2. Enabled normal vertical scrolling on branch dashboard and reports pages.
+3. Updated dynamic pagination to use viewport fallback so row count no longer collapses to a single row when container height is constrained.
+4. Kept all accounting views aligned with journal-driven semantics (journal remains source of truth).
+
+## UI Hotfix (2026-02-25) - No Scroll Mode
+1. Branch workspace switched to non-scroll page structure (`h-full`, `overflow-hidden`) to avoid page-level scrolling.
+2. Reports page condensed (removed KPI row) so selected report is directly visible.
+3. Reworked report tables to pagination-first (no table scroll):
+   - `IncomeStatementView` now paginated by dynamic visible rows.
+   - `BalanceSheetView` now paginated by dynamic visible rows.
+   - `TrialBalanceTable` switched from fixed page size + table scroll to dynamic pagination without table scroll.
+4. Dashboard tightened to non-scroll layout with bounded recent activity list.

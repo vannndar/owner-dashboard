@@ -48,7 +48,7 @@ export function LedgerView({ accounts, ledgerByAccount, branchName, density = "c
   } = useDynamicPagination(lines, {
     dynamic: true,
     rowHeight,
-    headerHeight: 41,
+    headerHeight: 0,
     buffer: 2,
   });
 

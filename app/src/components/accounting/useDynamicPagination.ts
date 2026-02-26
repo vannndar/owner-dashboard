@@ -16,6 +16,8 @@ interface UseDynamicPaginationOptions {
     headerHeight?: number;
     /** Extra pixels to subtract (footer row, padding, etc.) */
     buffer?: number;
+    /** Extra bottom spacing when calculating from viewport fallback */
+    viewportOffset?: number;
     /** Minimum rows to show */
     minRows?: number;
 }
@@ -30,6 +32,7 @@ export function useDynamicPagination<T>(
         rowHeight = 40,
         headerHeight = 40,
         buffer = 0,
+        viewportOffset = 20,
         minRows = 1,
     } = options;
 
@@ -47,10 +50,13 @@ export function useDynamicPagination<T>(
         if (!el) return;
 
         const calculate = () => {
-            const h = el.clientHeight;
-            const available = h - headerHeight - buffer;
+            const containerHeight = el.clientHeight;
+            const containerAvailable = containerHeight - headerHeight - buffer;
+            const rect = el.getBoundingClientRect();
+            const viewportAvailable = window.innerHeight - rect.top - headerHeight - buffer - viewportOffset;
+            const available = Math.max(containerAvailable, viewportAvailable);
             const rows = Math.max(minRows, Math.floor(available / rowHeight));
-            setDynamicPageSize(rows);
+            setDynamicPageSize((prev) => (prev === rows ? prev : rows));
         };
 
         // Initial calculation
@@ -59,7 +65,7 @@ export function useDynamicPagination<T>(
         const observer = new ResizeObserver(() => calculate());
         observer.observe(el);
         return () => observer.disconnect();
-    }, [dynamic, rowHeight, headerHeight, buffer, minRows]);
+    }, [dynamic, rowHeight, headerHeight, buffer, viewportOffset, minRows]);
 
     const totalPages = Math.max(1, Math.ceil(data.length / pageSize));
     const page = Math.min(requestedPage, totalPages);

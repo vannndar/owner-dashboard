@@ -4,8 +4,9 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { hashApiKey } from "@/lib/security/api-key";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
 import { rebuildDailyMetricsForBranch } from "@/lib/accounting/daily-metrics";
+import { isManualSyncConflict } from "@/lib/accounting/sync-policy";
 import { logAuditEvent } from "@/lib/security/audit-log";
-import type { Enums } from "@/lib/supabase/types";
+import type { Database, Enums } from "@/lib/supabase/types";
 
 interface RawLine {
   account_code: string;
@@ -66,6 +67,12 @@ export async function POST(req: NextRequest) {
   const errors: string[] = [];
   const syncedDates: string[] = [];
   let synced = 0;
+  let hasManualCollision = false;
+  const sourceProbe = await supabase.from("journal_entries").select("id,source").limit(1);
+  const supportsSourceColumns = sourceProbe.error?.code === "42703" ? false : true;
+  if (sourceProbe.error && sourceProbe.error.code !== "42703") {
+    return NextResponse.json({ error: sourceProbe.error.message }, { status: 400 });
+  }
 
   for (const entry of entries) {
     const totalDebit = entry.lines.reduce((sum, line) => sum + (line.debit ?? 0), 0);
@@ -80,7 +87,7 @@ export async function POST(req: NextRequest) {
 
     const { data: existing, error: findError } = await supabase
       .from("journal_entries")
-      .select("id")
+      .select(supportsSourceColumns ? "id,source" : "id")
       .eq("branch_id", branch.id)
       .eq("reference_no", entry.reference_no)
       .eq("entry_date", entryDate)
@@ -91,16 +98,31 @@ export async function POST(req: NextRequest) {
       continue;
     }
 
-    let entryId = existing?.id;
+    const existingRow = existing as { id: string; source?: Enums<"entry_source"> } | null;
+    let entryId = existingRow?.id;
 
-    if (existing) {
+    if (supportsSourceColumns && isManualSyncConflict(existingRow?.source)) {
+      hasManualCollision = true;
+      errors.push(
+        `${entry.reference_no}: konflik dengan jurnal manual. Gunakan referensi berbeda atau kelola lewat modul jurnal manual.`
+      );
+      continue;
+    }
+
+    if (existingRow) {
+      const updatePayload: Database["public"]["Tables"]["journal_entries"]["Update"] = {
+        entry_type: entry.entry_type ?? "UMUM",
+        description: entry.description ?? null,
+      };
+      if (supportsSourceColumns) {
+        updatePayload.source = "SYNC";
+        updatePayload.created_by_user_id = null;
+      }
+
       const { error: updateError } = await supabase
         .from("journal_entries")
-        .update({
-          entry_type: entry.entry_type ?? "UMUM",
-          description: entry.description ?? null,
-        })
-        .eq("id", existing.id);
+        .update(updatePayload)
+        .eq("id", existingRow.id);
 
       if (updateError) {
         errors.push(`${entry.reference_no}: ${updateError.message}`);
@@ -110,22 +132,28 @@ export async function POST(req: NextRequest) {
       const { error: deleteError } = await supabase
         .from("journal_lines")
         .delete()
-        .eq("entry_id", existing.id);
+        .eq("entry_id", existingRow.id);
 
       if (deleteError) {
         errors.push(`${entry.reference_no}: ${deleteError.message}`);
         continue;
       }
     } else {
+      const insertPayload: Database["public"]["Tables"]["journal_entries"]["Insert"] = {
+        branch_id: branch.id,
+        entry_date: entryDate,
+        reference_no: entry.reference_no,
+        entry_type: entry.entry_type ?? "UMUM",
+        description: entry.description ?? null,
+      };
+      if (supportsSourceColumns) {
+        insertPayload.source = "SYNC";
+        insertPayload.created_by_user_id = null;
+      }
+
       const { data: created, error: createError } = await supabase
         .from("journal_entries")
-        .insert({
-          branch_id: branch.id,
-          entry_date: entryDate,
-          reference_no: entry.reference_no,
-          entry_type: entry.entry_type ?? "UMUM",
-          description: entry.description ?? null,
-        })
+        .insert(insertPayload)
         .select("id")
         .single();
 
@@ -189,6 +217,12 @@ export async function POST(req: NextRequest) {
   revalidatePath("/businesses");
   revalidatePath(`/businesses/${branch.business_id}`);
   revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}/dashboard`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}/transactions`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}/journal-entries`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}/ledger`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}/chart-of-accounts`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}/reports`);
 
   console.info(
     JSON.stringify({
@@ -199,6 +233,19 @@ export async function POST(req: NextRequest) {
       timestamp: new Date().toISOString(),
     })
   );
+
+  if (hasManualCollision) {
+    return NextResponse.json(
+      {
+        success: false,
+        code: "MANUAL_ENTRY_CONFLICT",
+        message: "Sebagian data gagal sinkron karena referensi bentrok dengan jurnal manual.",
+        synced,
+        errors,
+      },
+      { status: 409 }
+    );
+  }
 
   return NextResponse.json({ success: true, synced, errors });
 }

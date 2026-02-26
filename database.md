@@ -6,6 +6,24 @@
 - Auth: Supabase Auth (`auth.users`)
 - Migration style: additive migrations, UUID-based schema
 
+## Journal Source Extension (Phase 1)
+1. New enum
+- `public.entry_source`:
+  - `SYNC`
+  - `MANUAL`
+
+2. `public.journal_entries` additions
+- `source public.entry_source not null default 'SYNC'`
+- `created_by_user_id uuid null` (FK -> `public.profiles.id`, `on delete set null`)
+
+3. Integrity constraints
+- `journal_entries_manual_requires_creator`
+  - rule: if `source = 'MANUAL'`, then `created_by_user_id` must not be null
+
+4. Indexes
+- `idx_journal_entries_source`
+- `idx_journal_entries_created_by_user_id`
+
 ## Core Tables
 1. `public.profiles`
 2. `public.businesses`
@@ -57,6 +75,7 @@
   - `daily_branch_metrics_owner_select` (owner can read own branch metrics)
   - `audit_logs_owner_select` (owner can read own events/branch events)
 - `sync_rate_limits` is intended for service-role writes/reads by sync backend logic.
+- No new RLS policy was required for `journal_entries` source extension (existing owner policy still applies).
 
 ## Query Contracts Used by App
 1. Owner dashboard summary (active businesses):
@@ -92,12 +111,28 @@ where branch_id = :branch_id
   and entry_date = :entry_date;
 ```
 
+5. Sync/manual conflict guard:
+```sql
+select id, source
+from public.journal_entries
+where branch_id = :branch_id
+  and reference_no = :reference_no
+  and entry_date = :entry_date
+limit 1;
+```
+- Application rule:
+  - if `source = 'MANUAL'`, sync update is rejected with conflict (`409`).
+  - if `source = 'SYNC'`, sync upsert can update the row.
+
 ## Migration Files
 1. Initial schema + RLS:
 - `app/supabase/migrations/20260225_init_supabase_uuid_schema_with_rls.sql`
 
 2. Reporting + ops foundation:
 - `app/supabase/migrations/20260226_add_reporting_metrics_and_ops_tables.sql`
+
+3. Journal source + manual creator tracking:
+- `app/supabase/migrations/20260227_add_journal_entry_source_and_creator.sql`
 
 ## Cutover Status
 - SQLite/Prisma local artifacts have been removed.

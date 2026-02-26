@@ -23,12 +23,14 @@ export function TrialBalanceTable({ adjusted, postClosing, branchName, density =
   const [view, setView] = useState<"adjusted" | "postclosing">("adjusted");
   const data = view === "adjusted" ? adjusted : postClosing;
   const rowPadding = density === "compact" ? "py-1.5" : "py-2.5";
+  const rowHeight = density === "compact" ? 35 : 40;
 
   const totalDebit = data.reduce((s, l) => s + l.debit, 0);
   const totalCredit = data.reduce((s, l) => s + l.credit, 0);
   const isBalanced = Math.abs(totalDebit - totalCredit) < 1;
 
   const {
+    containerRef,
     page,
     setPage,
     totalPages,
@@ -36,7 +38,11 @@ export function TrialBalanceTable({ adjusted, postClosing, branchName, density =
     end,
     pagedData: pagedLines,
   } = useDynamicPagination(data, {
-    pageSize: 15,
+    dynamic: true,
+    rowHeight,
+    headerHeight: 0,
+    buffer: 70,
+    minRows: 4,
   });
 
   return (
@@ -73,8 +79,8 @@ export function TrialBalanceTable({ adjusted, postClosing, branchName, density =
             Belum ada data
           </ToneText>
         ) : (
-          <div className="flex-1 min-h-0 overflow-auto">
-            <table className="w-full min-w-[480px] text-sm">
+          <div ref={containerRef} className="flex-1 min-h-0 overflow-hidden">
+            <table className="w-full text-sm">
               <thead className="sticky top-0 z-10">
                 <tr className="border-b border-[var(--border)] bg-[var(--bg-elev-1)]">
                   <th className="w-16 px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Kode</th>
@@ -89,6 +95,7 @@ export function TrialBalanceTable({ adjusted, postClosing, branchName, density =
                   <tr
                     key={line.code}
                     className={`border-b border-[var(--border)] transition-colors hover:bg-[var(--interactive-hover)] ${i % 2 ? "bg-[color:oklch(from_var(--bg-elev-2)_l_c_h_/0.6)]" : ""}`}
+                    style={{ height: rowHeight }}
                   >
                     <td className={`px-4 text-right font-mono text-xs text-[var(--text-muted)] ${rowPadding}`}>{line.code}</td>
                     <td className={`px-4 text-[var(--text-strong)] ${rowPadding}`}>{line.name}</td>

@@ -188,8 +188,10 @@ export type Database = {
       journal_entries: {
         Row: {
           branch_id: string
+          created_by_user_id: string | null
           description: string | null
           entry_date: string
+          source: Database["public"]["Enums"]["entry_source"]
           entry_type: Database["public"]["Enums"]["entry_type"]
           id: string
           reference_no: string
@@ -198,8 +200,10 @@ export type Database = {
         }
         Insert: {
           branch_id: string
+          created_by_user_id?: string | null
           description?: string | null
           entry_date: string
+          source?: Database["public"]["Enums"]["entry_source"]
           entry_type?: Database["public"]["Enums"]["entry_type"]
           id?: string
           reference_no: string
@@ -208,8 +212,10 @@ export type Database = {
         }
         Update: {
           branch_id?: string
+          created_by_user_id?: string | null
           description?: string | null
           entry_date?: string
+          source?: Database["public"]["Enums"]["entry_source"]
           entry_type?: Database["public"]["Enums"]["entry_type"]
           id?: string
           reference_no?: string
@@ -222,6 +228,13 @@ export type Database = {
             columns: ["branch_id"]
             isOneToOne: false
             referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "journal_entries_created_by_user_id_fkey"
+            columns: ["created_by_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -360,6 +373,7 @@ export type Database = {
         | "PENDAPATAN"
         | "BEBAN"
         | "KONTRA_ASET"
+      entry_source: "SYNC" | "MANUAL"
       entry_type: "UMUM" | "PENYESUAIAN" | "PENUTUP"
       normal_balance: "DEBIT" | "KREDIT"
     }
@@ -480,6 +494,7 @@ export const Constants = {
         "BEBAN",
         "KONTRA_ASET",
       ],
+      entry_source: ["SYNC", "MANUAL"],
       entry_type: ["UMUM", "PENYESUAIAN", "PENUTUP"],
       normal_balance: ["DEBIT", "KREDIT"],
     },

@@ -78,6 +78,12 @@ export async function POST(req: NextRequest) {
   revalidatePath("/businesses");
   revalidatePath(`/businesses/${branch.business_id}`);
   revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}/dashboard`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}/transactions`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}/journal-entries`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}/ledger`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}/chart-of-accounts`);
+  revalidatePath(`/businesses/${branch.business_id}/branches/${branch.id}/reports`);
 
   return NextResponse.json({ success: true, synced });
 }

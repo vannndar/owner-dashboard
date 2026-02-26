@@ -596,3 +596,12 @@ Tanda “✓/” berarti tergantung jenis kesalahan (akun nominal atau riil).
 ---
 
 “This is general information only and not financial advice. For personal guidance, please talk to a licensed professional.”
+---
+
+## Catatan Implementasi Aplikasi (2026-02-25)
+- Tidak ada perubahan kaidah akuntansi di dokumen ini.
+- Aplikasi tetap memakai jurnal sebagai sumber utama pencatatan.
+- Input manual di UI dibatasi untuk:
+  - `PENYESUAIAN`
+  - `PENUTUP`
+- Entri operasional utama (`UMUM`) tetap diprioritaskan dari mekanisme sinkronisasi (`SYNC`).

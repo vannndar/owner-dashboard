@@ -128,7 +128,7 @@ export function JournalTable({
   const { containerRef, page, setPage, totalPages, start, end, pagedData } = useDynamicPagination(flatRows, {
     dynamic: true,
     rowHeight,
-    headerHeight: 41,
+    headerHeight: 0,
     buffer: 2,
   });
 
@@ -337,4 +337,3 @@ export function JournalTable({
     </Card>
   );
 }
-

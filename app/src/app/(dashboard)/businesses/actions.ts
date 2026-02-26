@@ -160,6 +160,12 @@ export async function createBranchAction(
   revalidatePath("/dashboard");
   revalidatePath("/businesses");
   revalidatePath(`/businesses/${business.id}`);
+  revalidatePath(`/businesses/${business.id}/branches/${branch.id}/dashboard`);
+  revalidatePath(`/businesses/${business.id}/branches/${branch.id}/transactions`);
+  revalidatePath(`/businesses/${business.id}/branches/${branch.id}/journal-entries`);
+  revalidatePath(`/businesses/${business.id}/branches/${branch.id}/ledger`);
+  revalidatePath(`/businesses/${business.id}/branches/${branch.id}/chart-of-accounts`);
+  revalidatePath(`/businesses/${business.id}/branches/${branch.id}/reports`);
   revalidatePath("/settings");
 
   await logAuditEvent({

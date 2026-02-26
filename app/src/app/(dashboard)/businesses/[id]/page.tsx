@@ -115,7 +115,7 @@ export default async function BusinessDetailPage({ params }: { params: Promise<{
         ) : (
           <div className="space-y-2">
             {branchStats.map((branch) => (
-              <Link key={branch.id} href={`/businesses/${business.id}/branches/${branch.id}`}>
+              <Link key={branch.id} href={`/businesses/${business.id}/branches/${branch.id}/dashboard`}>
                 <article className="surface-2 group flex cursor-pointer items-center gap-3 border border-[var(--border)] px-3 py-2.5 transition-colors hover:bg-[var(--bg-elev-1)]">
                   <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand)]">
                     <MapPin className="h-4 w-4" />
@@ -155,4 +155,3 @@ export default async function BusinessDetailPage({ params }: { params: Promise<{
     </div>
   );
 }
-
